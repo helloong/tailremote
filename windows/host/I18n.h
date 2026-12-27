@@ -63,6 +63,13 @@ enum class Key {
     RemoteUnlockLabel,
     RemoteUnlockTooltip,
     LaunchAtLoginLabel,
+    AccessPasswordLabel,
+    AccessPasswordTooltip,
+    AccessPasswordNew,
+    AccessPasswordConfirm,
+    AccessPasswordHint,
+    AccessPasswordMismatch,
+    AccessPasswordRemoveBtn,
     LanguageFollowSystem,
 
     // Auto-update UI

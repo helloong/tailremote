@@ -66,6 +66,7 @@ extern std::optional<QrCode> qr;
 // Convenience aliases matching Panel.cpp
 inline HWND &window = mainWindow;
 inline HWND &portWindow = dialogs.portWindow;
+inline HWND &passwordWindow = dialogs.passwordWindow;
 inline HWND &vddWindow = dialogs.vddWindow, &vddStatusLbl = dialogs.vddStatusLbl,
             &vddInstallBtn = dialogs.vddInstallBtn, &vddCancelBtn = dialogs.vddCancelBtn;
 inline bool &updateCheckBusy = dialogs.updateCheckBusy, &updateApplyBusy = dialogs.updateApplyBusy;

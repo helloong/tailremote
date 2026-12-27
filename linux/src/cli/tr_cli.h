@@ -32,6 +32,7 @@ void tr_cli_print_status_summary(const tr_jv_t *status);
 int tr_cli_cmd_start(int argc, char **argv);
 int tr_cli_cmd_stop(int argc, char **argv);
 int tr_cli_cmd_direct(int argc, char **argv);
+int tr_cli_cmd_password(int argc, char **argv);
 int tr_cli_cmd_update(int argc, char **argv);
 int tr_cli_cmd_wake(int argc, char **argv);
 

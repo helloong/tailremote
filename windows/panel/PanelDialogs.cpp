@@ -1,4 +1,5 @@
 #include "PanelState.h"
+#include "AccessPassword.h"
 #include <cwchar>
 #include <thread>
 
@@ -296,7 +297,7 @@ void drawVddButton(const DRAWITEMSTRUCT &d) {
     theme.d2dRT->SetTransform(D2D1::Matrix3x2F::Identity());
     theme.d2dRT->Clear(d2dColor(theme.card));
 
-    bool primary = (d.CtlID == VddInstall);
+    bool primary = (d.CtlID == VddInstall || d.CtlID == PasswordApply);
     bool hot = (d.hwndItem == hotButton);
     bool pressed = (d.itemState & ODS_SELECTED) != 0;
     bool enabled = !(d.itemState & ODS_DISABLED);
@@ -440,6 +441,165 @@ void openVddDialog() {
     dialogs.vddWindow = CreateWindowExW(WS_EX_TOOLWINDOW, vddClass, L"",
                                         WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN, x, y, w, h, mainWindow, nullptr,
                                         GetModuleHandleW(nullptr), nullptr);
+}
+
+// --- Connection Password Popover ---
+
+namespace {
+constexpr int kPasswordW = 300, kPasswordH = 192;
+
+void sendPassword(const std::wstring &password) {
+    DestroyWindow(dialogs.passwordWindow);
+    model.accessPassword = !password.empty();
+    render();
+    auto doc = tv::MutJsonDoc::object();
+    doc.root().set("password", utf8(password));
+    sendHostChange(L"/api/password", doc.dump());
+}
+
+void paintPasswordPopover(HWND w) {
+    ensureD2D();
+    PAINTSTRUCT ps{};
+    HDC dc = BeginPaint(w, &ps);
+    RECT cr{};
+    GetClientRect(w, &cr);
+    int cw = std::max(1L, cr.right), ch = std::max(1L, cr.bottom);
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, cw, ch);
+    auto oldBmp = SelectObject(mem, bmp);
+    if (theme.d2dRT) {
+        RECT lr{0, 0, cw, ch};
+        theme.d2dRT->BindDC(mem, &lr);
+        theme.d2dRT->BeginDraw();
+        theme.d2dRT->SetTransform(D2D1::Matrix3x2F::Identity());
+        theme.d2dRT->Clear(d2dColor(theme.card));
+        const float pad = pxf(14.0f), textW = float(cw) - pad * 2.0f;
+        drawText(T(tv::i18n::Key::AccessPasswordLabel), theme.fmtSemiBold.Get(), pad, pxf(12.0f), textW, pxf(18.0f),
+                 theme.ink);
+        for (float y : {38.0f, 74.0f})
+            fillRoundRect(pad, pxf(y), textW, pxf(30.0f), pxf(7.0f), theme.bg, theme.line, 1.0f, 1.0f);
+        const bool failed = !dialogs.passwordError.empty();
+        drawText(failed ? dialogs.passwordError : T(tv::i18n::Key::AccessPasswordHint), theme.fmtSmall.Get(), pad,
+                 pxf(110.0f), textW, pxf(34.0f), failed ? RGB(224, 68, 62) : theme.muted, DWRITE_TEXT_ALIGNMENT_LEADING,
+                 false, true);
+        theme.d2dRT->EndDraw();
+    }
+    BitBlt(dc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    EndPaint(w, &ps);
+}
+
+void layoutPasswordControls(HWND w, int s) {
+    auto dpx = [s](int n) { return MulDiv(n, s * theme.textScale, 9600); };
+    if (HFONT next = CreateFontW(-dpx(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                                 CLIP_DEFAULT_PRECIS, CLEARTYPE_NATURAL_QUALITY, DEFAULT_PITCH, L"Segoe UI")) {
+        for (HWND edit : {dialogs.passwordEdit, dialogs.passwordConfirm}) SendMessageW(edit, WM_SETFONT, (WPARAM)next, TRUE);
+        if (dialogs.passwordFont) DeleteObject(dialogs.passwordFont);
+        dialogs.passwordFont = next;
+    }
+    MoveWindow(dialogs.passwordEdit, dpx(22), dpx(44), dpx(kPasswordW - 44), dpx(18), TRUE);
+    MoveWindow(dialogs.passwordConfirm, dpx(22), dpx(80), dpx(kPasswordW - 44), dpx(18), TRUE);
+    MoveWindow(dialogs.passwordApplyBtn, dpx(kPasswordW - 14 - 90), dpx(150), dpx(90), dpx(28), TRUE);
+    MoveWindow(dialogs.passwordRemoveBtn, dpx(14), dpx(150), dpx(90), dpx(28), TRUE);
+    InvalidateRect(w, nullptr, TRUE);
+}
+} // namespace
+
+void applyPasswordFromPopover() {
+    const auto password = getText(dialogs.passwordEdit);
+    const bool tooShort = password.size() < tv::access::kMinPasswordLength;
+    if (!tooShort && password == getText(dialogs.passwordConfirm)) return sendPassword(password);
+    dialogs.passwordError = T(tooShort ? tv::i18n::Key::AccessPasswordHint : tv::i18n::Key::AccessPasswordMismatch);
+    SetFocus(tooShort ? dialogs.passwordEdit : dialogs.passwordConfirm);
+    InvalidateRect(dialogs.passwordWindow, nullptr, FALSE);
+}
+
+LRESULT CALLBACK passwordProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
+    switch (msg) {
+    case WM_CREATE: {
+        applyPopoverDwmStyle(w);
+        auto child = [w](const wchar_t *cls, const std::wstring &text, DWORD style, int id) {
+            return CreateWindowExW(0, cls, text.c_str(), WS_CHILD | WS_TABSTOP | style, 0, 0, 1, 1, w,
+                                   (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
+        };
+        constexpr DWORD editStyle = WS_VISIBLE | ES_PASSWORD | ES_AUTOHSCROLL;
+        dialogs.passwordEdit = child(L"EDIT", L"", editStyle, PasswordEdit);
+        dialogs.passwordConfirm = child(L"EDIT", L"", editStyle, PasswordConfirm);
+        dialogs.passwordRemoveBtn = child(L"BUTTON", T(tv::i18n::Key::AccessPasswordRemoveBtn),
+                                          BS_OWNERDRAW | (model.accessPassword ? WS_VISIBLE : 0), PasswordRemove);
+        dialogs.passwordApplyBtn = child(L"BUTTON", T(tv::i18n::Key::DirectApplyBtn), WS_VISIBLE | BS_OWNERDRAW, PasswordApply);
+        SendMessageW(dialogs.passwordEdit, EM_SETCUEBANNER, TRUE, (LPARAM)T(tv::i18n::Key::AccessPasswordNew).c_str());
+        SendMessageW(dialogs.passwordConfirm, EM_SETCUEBANNER, TRUE, (LPARAM)T(tv::i18n::Key::AccessPasswordConfirm).c_str());
+        for (HWND edit : {dialogs.passwordEdit, dialogs.passwordConfirm}) SendMessageW(edit, EM_LIMITTEXT, 64, 0);
+        for (HWND button : {dialogs.passwordApplyBtn, dialogs.passwordRemoveBtn}) SetWindowSubclass(button, hoverProc, 1, 0);
+        layoutPasswordControls(w, GetDpiForWindow(w));
+        SetFocus(dialogs.passwordEdit);
+        return 0;
+    }
+    case WM_DPICHANGED: {
+        auto r = reinterpret_cast<const RECT *>(b);
+        SetWindowPos(w, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER);
+        layoutPasswordControls(w, HIWORD(a));
+        return 0;
+    }
+    case WM_CTLCOLOREDIT:
+        SetBkColor((HDC)a, theme.bg);
+        SetTextColor((HDC)a, theme.ink);
+        return (LRESULT)theme.surfaceBrush;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+        paintPasswordPopover(w);
+        return 0;
+    case WM_DRAWITEM:
+        drawVddButton(*(DRAWITEMSTRUCT *)b);
+        return TRUE;
+    case WM_ACTIVATE:
+        if (LOWORD(a) == WA_INACTIVE) {
+            DestroyWindow(w);
+            return 0;
+        }
+        break;
+    case WM_COMMAND:
+        if (HIWORD(a) == BN_CLICKED && LOWORD(a) == PasswordApply) {
+            applyPasswordFromPopover();
+            return 0;
+        }
+        if (HIWORD(a) == BN_CLICKED && LOWORD(a) == PasswordRemove) {
+            sendPassword({});
+            return 0;
+        }
+        break;
+    case WM_DESTROY:
+        if (dialogs.passwordFont) DeleteObject(dialogs.passwordFont);
+        dialogs.passwordFont = nullptr;
+        dialogs.passwordEdit = dialogs.passwordConfirm = nullptr;
+        dialogs.passwordApplyBtn = dialogs.passwordRemoveBtn = nullptr;
+        dialogs.passwordWindow = nullptr;
+        return 0;
+    }
+    return DefWindowProcW(w, msg, a, b);
+}
+
+void openPasswordPopover() {
+    if (dialogs.passwordWindow) {
+        DestroyWindow(dialogs.passwordWindow);
+        return;
+    }
+    dialogs.passwordError.clear();
+    RECT pr = controlScreenRect(AccessPassword);
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(MonitorFromWindow(mainWindow, MONITOR_DEFAULTTONEAREST), &mi);
+    int w = px(kPasswordW), h = px(kPasswordH);
+    int x = std::clamp<int>(pr.right - w, mi.rcWork.left + 6, mi.rcWork.right - w - 6);
+    int y = pr.bottom + px(6);
+    if (y + h > mi.rcWork.bottom - 6)
+        y = std::max<int>(mi.rcWork.top + 6, pr.top - h - px(6));
+    dialogs.passwordWindow = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, passwordClass, L"",
+                                             WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN, x, y, w, h, mainWindow, nullptr,
+                                             GetModuleHandleW(nullptr), nullptr);
 }
 
 // --- Software Update ---

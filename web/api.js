@@ -113,6 +113,7 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
     error.status = response.status;
     error.code = data.code;
     error.authRequired = Boolean(data.authRequired);
+    error.passwordRequired = Boolean(data.passwordRequired);
     error.detail = rawError || `HTTP ${response.status}`;
     throw error;
   }

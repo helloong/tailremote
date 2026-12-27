@@ -15,6 +15,7 @@ struct HubState: Equatable {
     let accessibility: Bool
     let launchAtLogin: Bool
     let lockScreenAccess: Bool
+    let accessPassword: Bool
     let connections: Int
     let peers: [DesktopPeer]
     let incomingPeerIDs: Set<String>
@@ -118,6 +119,9 @@ final class HubViewModel {
     }
     var lockScreenAccess = false {
         didSet { if lockScreenAccess != oldValue { notifyChange() } }
+    }
+    var accessPassword = false {
+        didSet { if accessPassword != oldValue { notifyChange() } }
     }
     var connections = 0 {
         didSet { if connections != oldValue { notifyChange() } }
@@ -253,6 +257,7 @@ final class HubViewModel {
             accessibility: accessibility,
             launchAtLogin: launchAtLogin,
             lockScreenAccess: lockScreenAccess,
+            accessPassword: accessPassword,
             connections: connections,
             peers: peers,
             incomingPeerIDs: incoming,
@@ -313,6 +318,7 @@ final class HubViewModel {
                 launchAtLogin = serviceHooks.launchAtLoginStatus() == .enabled
                 lockScreenAccess = serviceHooks.lockScreenStatus() == .enabled
             }
+            accessPassword = host.accessPasswordSet
             let prevConnections = connections
             connections = host.media.sessionCount
             if prevConnections == 0 && connections > 0 {
@@ -632,6 +638,55 @@ final class HubViewModel {
             )
         }
         refreshLocal()
+    }
+
+    func editAccessPassword() {
+        let lang = AppLanguage.shared
+        let alert = NSAlert()
+        alert.messageText = lang.t("password.title")
+        alert.informativeText = lang.t("password.hint")
+        let fields = ["password.new", "password.confirm"].map { key -> NSSecureTextField in
+            let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+            field.placeholderString = lang.t(key)
+            field.setAccessibilityLabel(lang.t(key))
+            return field
+        }
+        fields[0].setFrameOrigin(NSPoint(x: 0, y: 32))
+        fields[0].nextKeyView = fields[1]
+        let form = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56))
+        fields.forEach(form.addSubview)
+        alert.accessoryView = form
+        alert.addButton(withTitle: lang.t("direct.portApply"))
+        alert.addButton(withTitle: lang.t("password.cancel")).keyEquivalent = "\u{1b}"
+        if accessPassword { alert.addButton(withTitle: lang.t("password.remove")) }
+        alert.window.initialFirstResponder = fields[0]
+        NonModalAlert.present(alert, tag: "access-password", onButton: { response, _ in
+            guard response == .alertFirstButtonReturn else { return false }
+            let short = !AccessPassword.isValid(fields[0].stringValue)
+            guard short || fields[0].stringValue != fields[1].stringValue else { return false }
+            NSSound.beep()
+            alert.informativeText = lang.t(short ? "password.hint" : "password.mismatch")
+            alert.window.makeFirstResponder(fields[short ? 0 : 1])
+            return true
+        }, onResponse: { [weak self] response in
+            guard response == .alertFirstButtonReturn || response == .alertThirdButtonReturn else { return }
+            self?.saveAccessPassword(response == .alertFirstButtonReturn ? fields[0].stringValue : "")
+        })
+    }
+
+    private func saveAccessPassword(_ password: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.host.setAccessPassword(password)
+            } catch {
+                let alert = NSAlert(error: error)
+                alert.messageText = AppLanguage.t("password.title")
+                alert.informativeText = error.localizedDescription
+                NonModalAlert.present(alert, tag: "access-password-error")
+            }
+            self.refreshLocal()
+        }
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {

@@ -1,3 +1,5 @@
+import { displayChoices } from './all-displays.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const MAX_INLINE_DISPLAYS = 4;
@@ -46,7 +48,7 @@ export function installDisplaySwitcher({
   items,
   moreButton,
   getHost,
-  getDisplay,
+  getActiveId,
   phoneViewer = false,
   onSelectDisplay,
   onOpenPanel,
@@ -62,7 +64,7 @@ export function installDisplaySwitcher({
 
   function refresh() {
     const displays = getHost()?.displays || [];
-    const activeId = getDisplay()?.id ?? null;
+    const activeId = getActiveId() ?? null;
     if (moreButton && getMoreLabel) {
       const label = getMoreLabel();
       moreButton.title = label;
@@ -81,12 +83,13 @@ export function installDisplaySwitcher({
       return false;
     }
 
-    const signature = displays
+    const choices = displayChoices(getHost());
+    const signature = choices
       .map((d) => `${d.id}\0${d.name || ''}\0${d.width || 0}x${d.height || 0}\0${d.isVirtual ? 1 : 0}`)
       .join('\n');
 
     if (signature !== lastSignature) {
-      const buttons = displays.map((d, index) => {
+      const buttons = choices.map((d, index) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'disp-item';
@@ -98,12 +101,12 @@ export function installDisplaySwitcher({
           button.setAttribute('aria-label', tooltip);
         }
         const num = document.createElement('span');
-        num.textContent = String(index + 1);
+        num.textContent = d.label || String(index + 1);
         button.append(createDisplayIcon(Boolean(d.isVirtual)), num);
         button.onclick = () => {
-          const live = (getHost()?.displays || []).find((item) => item.id === d.id);
+          const live = displayChoices(getHost()).find((item) => item.id === d.id);
           if (!live) return;
-          if (live.id === getDisplay()?.id) {
+          if (live.id === getActiveId()) {
             onOpenPanel?.(moreButton);
             return;
           }

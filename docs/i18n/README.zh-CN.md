@@ -58,6 +58,8 @@
 | **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.53 MB) · [便携版 .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 镜像](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
 | **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0.33 MB) · [支持矩阵](../../linux/README.md) |
 
+> **本分支**新增了上方上游安装包中没有的两项功能：同时查看所有显示器，以及连接密码。如需使用，请[从源码构建被控端](../DEVELOPMENT.md)。
+
 1. **安装被控端**：macOS 将 **TailRemote.app** 拖入 `/Applications` 并授予**屏幕录制**与**辅助功能**权限；Windows 运行单文件安装程序（详见 [windows/README.md](../../windows/README.md)）；Linux (Wayland) 安装 `.pkg.tar.zst` 或 `.deb` 包并启用 `tailremote-host.service`（完整支持矩阵见 [linux/README.md](../../linux/README.md)）。
 2. **开启 HTTPS 证书**：在 [Tailscale 控制台](https://login.tailscale.com/admin/dns) 开启 HTTPS 证书；或切换为**局域网 / VPN** 模式，兼容本地局域网、Headscale、NetBird、ZeroTier 或自建 WireGuard。
 3. **打开即连**：在任意浏览器访问 `https://<你的主机名>.ts.net:7443`，或直接扫描 TailRemote 窗口中的二维码；无需安装 TailRemote 控制端（Tailscale 模式需控制设备已接入 tailnet，局域网 / VPN 模式直接打开）。
@@ -121,6 +123,8 @@
 - **为桌面与触控而生**：macOS 与 Windows 自动以无边框独立应用窗口打开，Linux 提供原生 Wayland Hub 界面；手机与平板端提供流畅本地光标、支持单手按住滑动拖拽的悬浮触控栏、随系统自适应的修饰键（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**拉满** / **省流** 串流模式以及三区拖拽文件传输（**下载**、**桌面**、**剪贴板**）。
 - **虚拟显示器与远程解锁**：无显示器 Mac 原生创建 HiDPI Retina 虚拟屏，Windows 一键安装开源虚拟显示器驱动（带 SHA-256 校验），Linux 原生支持虚拟显示器（Hyprland、Sway、GNOME 与 KDE Plasma 6），并通过仅监听本地的轻量后台服务（`SMAppService` / Windows 服务）支持锁屏（Ctrl+Alt+Del）、UAC 弹窗以及任务管理器等管理员权限窗口的远程控制。
 - **面向真实边缘场景打磨**：P2P 直连双向剪贴板与流式拖拽文件传输（免公网中转）、混合 DPI 与多屏异构精确坐标映射、完整中日韩 IME 输入法与跨系统键位/修饰键支持、老旧或无 GPU 主机自动软编 H.264 兜底，以及高丢包 Wi-Fi / 蜂窝弱网下的 TWCC 拥塞自适应与自动重连。
+- **同时查看所有显示器**：被控端有多台显示器时，显示器切换栏会多出 `1+2` 按钮，按被控端的实际排列在一个画面中显示所有显示器，鼠标、触控和键盘可跨屏操作（macOS、Windows，以及 Hyprland / Sway 上的 Linux）。
+- **可选的连接密码**：在被控端设置密码后，除 Tailscale 访问权限或局域网访问码外，每个查看端都必须先输入密码才能看到画面。macOS / Windows 在应用窗口的**连接密码**中设置，Linux 使用 `tailremote password`（见 [SECURITY.md](../../SECURITY.md)）。
 
 <br />
 
@@ -132,6 +136,7 @@ macOS、Windows 和 Linux 均内置纯文本输出的 `tailremote` CLI，方便�
 tailremote start                                           # 静默启动被控端并输出访问链接 (Linux: tailremote up)
 tailremote status                                          # 查询链接、显示器、权限、会话与在线节点
 tailremote wake <peer|mac>                                 # 通过局域网或 Tailnet 中继唤醒休眠节点 (macOS / Windows)
+tailremote password                                        # 设置或移除连接密码 (Linux；macOS / Windows 请用应用窗口)
 tailremote display add --width 1920 --height 1080 --hidpi  # 创建 2x HiDPI 虚拟显示器 (macOS)
 tailremote stop                                            # 停止被控端 (Linux: systemctl --user stop tailremote-host.service)
 ```

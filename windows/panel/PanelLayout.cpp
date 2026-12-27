@@ -280,7 +280,11 @@ void layout() {
     put(WinCloseBtn, width - 44, 8, 36, 32);
 
     // Scrollable middle content (Share This PC + My Devices)
-    putScrollable(SectionLabel, 22, 54, width - 44, 20);
+    const int passwordW = std::clamp(
+        int(std::ceil(measureTextWidth(controls[AccessPassword].text, fmtRegular.Get()) / (float(dpi * textScale) / 9600.0f))) + 25,
+        68, 220);
+    putScrollable(SectionLabel, 22, 54, width - 44 - passwordW, 20);
+    putScrollable(AccessPassword, width - 22 - passwordW, 52, passwordW, 24);
 
     // Tailscale card controls (card x = 20..width-20, h = 120; QR = 88x88 with exact 16dip top/bottom/right)
     int cardTop = 82;
@@ -347,7 +351,7 @@ void layout() {
     put(RemoteUnlock, unlockX, height - 35, unlockW, 24);
     put(Login, loginX, height - 35, loginW, 24);
 
-    for (int id : {RemoteUnlock, DirPortPill, DirResetBtn, FooterVersion}) {
+    for (int id : {RemoteUnlock, AccessPassword, DirPortPill, DirResetBtn, FooterVersion}) {
         TOOLINFOW tool{sizeof tool};
         tool.hwnd = window;
         tool.uId = id;
@@ -387,6 +391,7 @@ struct RenderCache {
     std::wstring footerTooltip;
     bool login = false;
     bool remoteUnlock = false;
+    bool accessPassword = false;
     bool fastPoll = false;
     size_t peerCount = 0;
     bool tsAiCopied = false;
@@ -428,8 +433,10 @@ void render(bool forceLayout) {
         set(PeersTitle, T(tv::i18n::Key::SectionMyDevices));
         set(RemoteUnlock, T(tv::i18n::Key::RemoteUnlockLabel));
         set(Login, T(tv::i18n::Key::LaunchAtLoginLabel));
+        set(AccessPassword, T(tv::i18n::Key::AccessPasswordLabel));
         set(NoInterface, T(tv::i18n::Key::DirectStatusNoInterface));
         updateTooltipText(RemoteUnlock, T(tv::i18n::Key::RemoteUnlockTooltip));
+        updateTooltipText(AccessPassword, T(tv::i18n::Key::AccessPasswordTooltip));
         updateTooltipText(DirPortPill, T(tv::i18n::Key::DirectPortTooltip));
         updateTooltipText(DirResetBtn, T(tv::i18n::Key::DirectRotateTooltip));
         needLayout = true;
@@ -652,6 +659,7 @@ void render(bool forceLayout) {
 
     enableIfChanged(Login, model.reachable && !settingsBusy);
     enableIfChanged(RemoteUnlock, !serviceBusy);
+    enableIfChanged(AccessPassword, model.reachable);
     if (!c.initialized || model.login != c.login) {
         c.login = model.login;
         invalidateControl(Login);
@@ -659,6 +667,10 @@ void render(bool forceLayout) {
     if (!c.initialized || model.remoteUnlock != c.remoteUnlock) {
         c.remoteUnlock = model.remoteUnlock;
         invalidateControl(RemoteUnlock);
+    }
+    if (!c.initialized || model.accessPassword != c.accessPassword) {
+        c.accessPassword = model.accessPassword;
+        invalidateControl(AccessPassword);
     }
 
     const bool wantFastPoll = model.reachable && model.url.empty() && model.networkError.empty();

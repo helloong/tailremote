@@ -151,6 +151,7 @@ static void refresh_display_geom_locked(tr_stylus_uinput_t *st, uint64_t now_ns)
     st->geom_updated_ns = now_ns;
     st->geom_valid = true;
     st->geom_identity = true;
+    if (st->span_desktop) return;
 
     tr_display_t displays[TR_STYLUS_MAX_DISPLAYS];
     int count = tr_capture_list_displays_cached(displays, TR_STYLUS_MAX_DISPLAYS);
@@ -388,6 +389,7 @@ void tr_stylus_uinput_set_display(tr_stylus_uinput_t *st, const char *display_id
     if (!st) return;
     pthread_mutex_lock(&st->mu);
     snprintf(st->display_id, sizeof(st->display_id), "%s", display_id ? display_id : "");
+    st->span_desktop = !display_id;
     st->geom_valid = false;
     pthread_mutex_unlock(&st->mu);
 }

@@ -151,6 +151,7 @@ final class MediaEngine {
 
     var supportedCodecs: [String] { backend.supportedCodecs }
     var sessionCount: Int { sessions.count }
+    var sessionIDs: Set<String> { Set(sessions.keys) }
     var lastSessionError: String?
 
     func sessionSummaries() async -> [[String: Any]] {
@@ -191,6 +192,10 @@ final class MediaEngine {
         var ids: [String] = []
         for (id, session) in sessions where session.direct { ids.append(id) }
         for id in ids { close(sessionID: id) }
+    }
+
+    func endAllViewers() {
+        for id in sessionIDs { close(sessionID: id) }
     }
 
     func endViewers(address: String?) {
@@ -404,6 +409,8 @@ final class MediaEngine {
 private final class ActiveSession {
     private static let pictureReady = "video-ready".data(using: .utf8)!
     private static let requestKeyframe = "request-keyframe".data(using: .utf8)!
+    private static let pointerDesktop = "pointer-desktop".data(using: .utf8)!
+    private static let pointerDisplay = "pointer-display".data(using: .utf8)!
 
     let transport: TailRTCSession
     let capture: MediaCapture
@@ -425,6 +432,7 @@ private final class ActiveSession {
     private var prepareTask: Task<Void, Error>?
     private var lastSwitchTask: Task<Void, Never>?
     private var cursorTask: Task<Void, Never>?
+    private var pointerSpansDesktop = false
     private var lastCursorShape: String = "default"
 
     init(transport: TailRTCSession, capture: MediaCapture, displayID: CGDirectDisplayID, viewer: TSAccess.Node?, direct: Bool, ownerClientIP: String? = nil, clientID: String? = nil) {
@@ -440,7 +448,7 @@ private final class ActiveSession {
 
     func setDisplay(_ newDisplayID: CGDirectDisplayID) {
         displayID = newDisplayID
-        controls.setDisplay(newDisplayID)
+        controls.setDisplay(pointerSpansDesktop ? kCGNullDirectDisplay : newDisplayID)
     }
 
     func serializedSwitch<T>(_ body: @escaping @MainActor () async throws -> T) async throws -> T {
@@ -608,6 +616,9 @@ private final class ActiveSession {
                 self.capture.viewerHasPicture()
             } else if data == Self.requestKeyframe {
                 self.capture.requestKeyframe()
+            } else if data == Self.pointerDesktop || data == Self.pointerDisplay {
+                self.pointerSpansDesktop = data == Self.pointerDesktop
+                self.setDisplay(self.displayID)
             }
         }
     }

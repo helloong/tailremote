@@ -58,6 +58,8 @@ Oder auf dem traditionellen Weg:
 | **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0,53 MB) · [Portable .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2-Mirror](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
 | **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0,33 MB) · [Support-Matrix](../../linux/README.md) |
 
+> **Dieser Fork** bietet zwei Funktionen, die in den obigen Upstream-Downloads fehlen: alle Monitore gleichzeitig anzeigen und ein Verbindungspasswort. Dafür muss der Host [aus dem Quellcode gebaut](../DEVELOPMENT.md) werden.
+
 1. **Host installieren** - unter macOS **TailRemote.app** in `/Applications` ziehen und **Bildschirmaufnahme** sowie **Bedienungshilfen** erlauben; unter Windows das Installationsprogramm ausführen (siehe [windows/README.md](../../windows/README.md)); unter Linux (Wayland) das `.pkg.tar.zst`- oder `.deb`-Paket installieren und `tailremote-host.service` aktivieren (vollständige Support-Matrix in [linux/README.md](../../linux/README.md)).
 2. **HTTPS-Zertifikate** („HTTPS Certificates“) in deiner [Tailscale Admin Console](https://login.tailscale.com/admin/dns) aktivieren - oder TailRemote in den **LAN / VPN**-Modus für lokale Netze, Headscale, NetBird, ZeroTier oder eigenes WireGuard schalten.
 3. **Verbinden:** Öffne `https://<your-machine>.ts.net:7443` im Browser oder scanne den QR-Code in TailRemote - ohne TailRemote-Viewer-App (im Tailscale-Modus muss das Gerät im Tailnet sein; im LAN-/VPN-Modus direkt öffnen).
@@ -121,6 +123,8 @@ Oder auf dem traditionellen Weg:
 - **Für Desktop und Touch gebaut** - Öffnet auf macOS und Windows rahmenlose Desktop-Fenster bzw. unter Linux die native Wayland-Hub-UI; auf Smartphones und Tablets bietet TailRemote einen flüssigen lokalen Cursor, schwebende Touch-Steuerung mit einhändigem Halten-und-Ziehen, OS-abhängige Modifikatortasten (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), die Stream-Modi **`Maxxing`** / **`Datensparmodus`** sowie 3-Zonen-Drag-and-Drop (**Downloads**, **Desktop**, **Zwischenablage**).
 - **Virtuelle Bildschirme & Fernentsperrung** - Native HiDPI-Retina-Bildschirme auf Headless-Macs, 1-Klick-Installation des Open-Source-VDD auf Windows mit SHA-256-Prüfung, native virtuelle Bildschirme unter Linux (Hyprland, Sway, GNOME und KDE Plasma 6) sowie ein winziger lokaler `SMAppService`-LaunchDaemon / Windows-Dienst für Sperrbildschirm (Ctrl+Alt+Del), UAC-Abfragen und Programme mit Administratorrechten wie den Task-Manager.
 - **Für reale Grenzfälle gebaut** - Bidirektionale Zwischenablage und Streaming-Drag-and-Drop-Dateiübertragung direkt per P2P ohne Cloud-Relay, präzise Koordinatenabbildung bei gemischtem DPI und Multi-Monitor-Setups, vollständige CJK-IME- und plattformübergreifende Tastenbelegung, automatischer Software-H.264-Fallback auf älteren oder GPU-losen Hosts sowie TWCC-Staukontrolle mit automatischer Wiederverbindung bei Paketverlust.
+- **Alle Monitore gleichzeitig** - Bei Hosts mit mehreren Monitoren zeigt die Schaltfläche `1+2` in der Bildschirmauswahl alle Monitore in einer Ansicht, angeordnet wie am Host. Maus, Touch und Tastatur funktionieren auf allen Monitoren (macOS, Windows und Linux mit Hyprland / Sway).
+- **Optionales Verbindungspasswort** - Ist am Host ein Passwort gesetzt, muss es jeder Betrachter eingeben, bevor etwas angezeigt wird, zusätzlich zum Tailscale-Zugriff oder zum LAN-Zugangscode. Einstellbar unter **Verbindungspasswort** im App-Fenster (macOS / Windows) oder mit `tailremote password` unter Linux (siehe [SECURITY.md](../../SECURITY.md)).
 
 <br />
 
@@ -132,6 +136,7 @@ macOS, Windows und Linux liefern eine `tailremote`-CLI mit klarer Klartext-Ausga
 tailremote start                                           # Host lautlos starten & URL ausgeben (Linux: tailremote up)
 tailremote status                                          # URL, Displays, Berechtigungen, Sitzungen & Peers
 tailremote wake <peer|mac>                                 # Schlafenden Peer per LAN oder Tailnet-Relay wecken (macOS / Windows)
+tailremote password                                        # Verbindungspasswort setzen oder entfernen (Linux; macOS / Windows: App-Fenster)
 tailremote display add --width 1920 --height 1080 --hidpi  # 2x HiDPI virtuelles Display anlegen (macOS)
 tailremote stop                                            # Host stoppen (Linux: systemctl --user stop tailremote-host.service)
 ```

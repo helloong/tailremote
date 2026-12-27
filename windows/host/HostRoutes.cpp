@@ -239,6 +239,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         std::string vddInstallErr;
         DirectConfig directCfgSnap;
         std::string directErrSnap;
+        bool accessPasswordSet = false;
         std::vector<TailnetPeer> peersSnap;
         struct SessionRow {
             std::string id;
@@ -278,6 +279,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
             directCfgSnap = directCfg;
             directErrSnap = directError;
+            accessPasswordSet = !state.accessPassword.empty();
             if (!cachedPeers.empty()) {
                 peersSnap = net.peers;
             }
@@ -308,7 +310,9 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                .set("pixelWidth", w).set("pixelHeight", h)
                .set("refreshRate", d.refreshRate).set("primary", d.primary).set("isVirtual", false)
                .set("gpu", d.gpu).set("hdr", d.hdr);
+            modes::writeRect(row.addObj("bounds"), d.bounds);
         }
+        modes::writeRect(payload.addObj("desktop"), Input::desktopBounds());
         payload.set("connections", static_cast<uint64_t>(sessionRows.size()))
                .set("networkError", netError)
                .set("launchAtLogin", loginLaunch)
@@ -396,7 +400,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
         }
         if (hostLocal) {
-            payload.set("skippedUpdateVersion", skippedVer);
+            payload.set("skippedUpdateVersion", skippedVer).set("accessPassword", accessPasswordSet);
         }
         return doc;
     };
@@ -733,6 +737,10 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             auto sc = res.headers.find("Set-Cookie");
             bool bootstrapped = (sc != res.headers.end() && sc->second.find("Max-Age=0") == std::string::npos);
             allowInline = bootstrapped || isDirectCookieValid(r, tok);
+        }
+        if (allowInline && (isDirect || !local(r))) {
+            std::lock_guard lock(mutex);
+            allowInline = accessGrantedLocked(state, r);
         }
         if (allowInline && r.method == "GET") {
             std::string html = readSmallFile(fs::join(web, L"index.html"));

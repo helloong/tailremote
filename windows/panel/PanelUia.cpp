@@ -6,7 +6,7 @@ namespace panel_ui {
 namespace {
 
 std::vector<int> visibleInteractiveIds() {
-    std::vector<int> ids{TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole, TsGetTailscale,
+    std::vector<int> ids{TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, AccessPassword, Copy, TsOpenConsole, TsGetTailscale,
                          TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn, DirResetBtn};
     for (int id = FirstPeer; id < int(controls.size()); ++id) ids.push_back(id);
     ids.insert(ids.end(), {FooterVersion, RemoteUnlock, Login});
@@ -15,7 +15,7 @@ std::vector<int> visibleInteractiveIds() {
 }
 
 bool isToggleId(int id) {
-    return id == Login || id == RemoteUnlock || id == DirToggle;
+    return id == Login || id == RemoteUnlock || id == AccessPassword || id == DirToggle;
 }
 
 int stablePeerRuntimeId(const std::wstring &dns) {
@@ -43,6 +43,7 @@ std::wstring automationIdFor(int id) {
     case DirAddrCombo:  return L"DirAddrCombo";
     case FooterVersion: return L"FooterVersion";
     case RemoteUnlock:  return L"RemoteUnlock";
+    case AccessPassword: return L"AccessPassword";
     case Login:         return L"Login";
     case WinMinBtn:     return L"WinMinBtn";
     case WinCloseBtn:   return L"WinCloseBtn";
@@ -96,7 +97,7 @@ bool clippedControlClientRect(HWND hwnd, int id, RECT &out) {
     RECT client{};
     GetClientRect(hwnd, &client);
     RECT clip{0, px(kHeaderH), client.right, px(height - kFooterH)};
-    if (id < FirstPeer) {
+    if (id < FirstPeer && id != AccessPassword) {
         RECT cardClip{0, px(82) - scrollY, client.right, int(std::lround(pxf(82.0f + currentCardH))) - scrollY};
         if (!IntersectRect(&clip, &clip, &cardClip)) {
             SetRectEmpty(&out);
@@ -434,6 +435,7 @@ public:
         if (id < 0) return UIA_E_ELEMENTNOTAVAILABLE;
         bool on = (id == Login)        ? model.login
                 : (id == RemoteUnlock) ? model.remoteUnlock
+                : (id == AccessPassword) ? model.accessPassword
                                        : model.directEnabled;
         *pRetVal = on ? ToggleState_On : ToggleState_Off;
         return S_OK;

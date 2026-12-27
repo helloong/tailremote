@@ -184,8 +184,8 @@ static void drawControl(int id) {
             auto *tf = fmtMono ? fmtMono.Get() : fmtSmall.Get();
             drawText(controls[FooterVersion].text, tf, pxf(6.0f), 0.0f, float(bw) - pxf(12.0f), float(bh), hot ? ink : muted);
         }
-    } else if (id == Login || id == RemoteUnlock) {
-        bool checked = id == Login ? model.login : model.remoteUnlock;
+    } else if (id == Login || id == RemoteUnlock || id == AccessPassword) {
+        bool checked = id == Login ? model.login : id == RemoteUnlock ? model.remoteUnlock : model.accessPassword;
         float cbSize = pxf(15.0f);
         float cbY = (float(bh) - cbSize) * 0.5f;
         drawCheckbox(pxf(2.0f), cbY, cbSize, checked, hot, enabled);
@@ -614,6 +614,7 @@ void paint() {
                       pxf(float(devicesCardHeight())), pxf(14.0f), card, line, borderAlpha);
 
         drawControl(SectionLabel);
+        drawControl(AccessPassword);
         rt->SetTransform(D2D1::Matrix3x2F::Identity());
         rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(82)-scrollY), float(client.right),
                                             pxf(82 + cardH)-scrollY), D2D1_ANTIALIAS_MODE_ALIASED);

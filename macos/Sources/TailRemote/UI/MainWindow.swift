@@ -54,6 +54,7 @@ final class HubViewController: NSViewController {
     private let displayErrorLabel = HubTheme.makeLabel("", size: 12, color: .systemRed)
     let remoteUnlockCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     let launchAtLoginCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    let accessPasswordCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
     private var observers: [NSObjectProtocol] = []
     private var peerRowsByID: [String: PeerRow] = [:]
@@ -155,7 +156,11 @@ final class HubViewController: NSViewController {
         shareCard.addSubview(shareCardContent)
         shareCardContent.pinEdges(to: shareCard, inset: 16)
 
-        let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
+        let shareHeader = HubTheme.makeStack(
+            [shareTitleLabel, HubTheme.makeSpacer(), accessPasswordCheckbox],
+            orientation: .horizontal, alignment: .centerY, spacing: 8
+        )
+        let shareSection = HubTheme.makeStack([shareHeader, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(shareSection)
 
         // Devices section
@@ -199,7 +204,7 @@ final class HubViewController: NSViewController {
 
         displayErrorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        for (cb, action) in [(remoteUnlockCheckbox, #selector(toggleRemoteUnlock(_:))), (launchAtLoginCheckbox, #selector(toggleLaunchAtLogin(_:)))] {
+        for (cb, action) in [(accessPasswordCheckbox, #selector(editAccessPassword(_:))), (remoteUnlockCheckbox, #selector(toggleRemoteUnlock(_:))), (launchAtLoginCheckbox, #selector(toggleLaunchAtLogin(_:)))] {
             cb.target = self
             cb.action = action
             cb.translatesAutoresizingMaskIntoConstraints = false
@@ -364,6 +369,10 @@ final class HubViewController: NSViewController {
 
         launchAtLoginCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.launchAtLogin"), attributes: checkboxAttrs)
         launchAtLoginCheckbox.state = state.launchAtLogin ? .on : .off
+
+        accessPasswordCheckbox.attributedTitle = NSAttributedString(string: lang.t("password.title"), attributes: checkboxAttrs)
+        accessPasswordCheckbox.state = state.accessPassword ? .on : .off
+        accessPasswordCheckbox.toolTip = lang.t("password.help")
 
         notifyDesiredHeight()
     }
@@ -577,6 +586,11 @@ final class HubViewController: NSViewController {
         let desired = sender.state == .on
         render(model.makeState(), force: true)
         model.setLockScreenAccess(desired)
+    }
+
+    @objc private func editAccessPassword(_ sender: NSButton) {
+        sender.state = model.accessPassword ? .on : .off
+        model.editAccessPassword()
     }
 
     @objc private func toggleLaunchAtLogin(_ sender: NSButton) {

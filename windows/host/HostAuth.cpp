@@ -1,5 +1,7 @@
 #include <winsock2.h>
 #include "HostInternal.h"
+#include "AccessPassword.h"
+#include "SettingsStore.h"
 #include "WinFs.h"
 #include <iphlpapi.h>
 #include <tlhelp32.h>
@@ -29,7 +31,7 @@ std::string peerIP(const Req& req) {
 std::string directPeerIP(const Req& req) {
     return req.remote_addr.empty() ? "unknown" : req.remote_addr;
 }
-static bool extractDirectCookie(const Req& req, std::string& out) {
+static bool extractCookie(const Req& req, std::string_view name, std::string& out) {
     if (!req.has_header("Cookie")) return false;
     std::string header = req.get_header_value("Cookie");
     size_t pos = 0;
@@ -37,7 +39,7 @@ static bool extractDirectCookie(const Req& req, std::string& out) {
         size_t semi = header.find(';', pos);
         std::string part = trim(header.substr(pos, semi == std::string::npos ? std::string::npos : semi - pos));
         auto eq = part.find('=');
-        if (eq != std::string::npos && part.substr(0, eq) == "tr_direct") {
+        if (eq != std::string::npos && part.substr(0, eq) == name) {
             out = part.substr(eq + 1);
             return true;
         }
@@ -49,7 +51,29 @@ static bool extractDirectCookie(const Req& req, std::string& out) {
 bool isDirectCookieValid(const Req& req, const std::string& token) {
     if (token.empty()) return false;
     std::string val;
-    return extractDirectCookie(req, val) && constantTimeEqual(val, token);
+    return extractCookie(req, "tr_direct", val) && constantTimeEqual(val, token);
+}
+
+// A viewer that stays disconnected this long has to enter the password again.
+constexpr auto kAccessGrantIdle = std::chrono::minutes(10);
+constexpr size_t kMaxAccessGrants = 64;
+
+std::string accessGrantOf(const Req& req) {
+    std::string grant;
+    extractCookie(req, "tr_access", grant);
+    return grant;
+}
+bool accessGrantedLocked(HostState& state, const Req& req) {
+    if (state.accessPassword.empty()) return true;
+    const std::string grant = accessGrantOf(req);
+    const auto now = Clock::now();
+    for (auto& [id, lastUsed] : state.accessGrants) {
+        if (!constantTimeEqual(id, grant)) continue;
+        if (now - lastUsed >= kAccessGrantIdle) return false;
+        lastUsed = now;
+        return true;
+    }
+    return false;
 }
 
 namespace {
@@ -57,6 +81,12 @@ void replyAuthError(Res& res, std::string_view msg, int status, int retryAfter =
     if (retryAfter > 0) res.set_header("Retry-After", std::to_string(retryAfter));
     auto doc = MutJsonDoc::object();
     doc.root().set("error", msg).set("authRequired", true);
+    reply(res, doc, status);
+}
+void replyPasswordError(Res& res, std::string_view msg, std::string_view code, int status, int retryAfter = 0) {
+    if (retryAfter > 0) res.set_header("Retry-After", std::to_string(retryAfter));
+    auto doc = MutJsonDoc::object();
+    doc.root().set("error", msg).set("code", code).set("authRequired", true).set("passwordRequired", true);
     reply(res, doc, status);
 }
 constexpr size_t kMaxTrackedAuthPeers = 256;
@@ -225,6 +255,51 @@ bool checkBodyLimit(const Req& r, Res& res) {
     return true;
 }
 
+// TailRemote hosts call these on each other without a password. They carry no desktop content:
+// discovery, ending the caller's own sessions, and the wake relay.
+bool needsPassword(const std::string& path) {
+    return path.starts_with("/api/") && path != "/api/auth" && path != "/api/device" &&
+           path != "/api/control-state" && path != "/api/wake";
+}
+bool passwordSatisfied(HostState& state, const Req& r) {
+    if (!needsPassword(r.path)) return true;
+    std::lock_guard lock(state.mutex);
+    return accessGrantedLocked(state, r);
+}
+void answerPassword(HostState& state, const std::string& peer, const std::string& password, bool secure, Res& res) {
+    std::string record;
+    {
+        const auto now = Clock::now();
+        std::lock_guard lock(state.mutex);
+        record = state.accessPassword;
+        if (!record.empty()) {
+            if (const int retryAfter = rateLimitRetryAfterLocked(state.passwordFailures, peer, now); retryAfter > 0)
+                return replyPasswordError(res, "Too many attempts. Try again in a minute.", "unlock-limited", 429, retryAfter);
+            // Counted before the slow check so parallel guesses cannot slip past the limit. Success clears it.
+            recordAuthFailureLocked(state.passwordFailures, peer, now);
+        }
+    }
+    if (!record.empty()) {
+        if (!access::passwordMatches(password, record))
+            return replyPasswordError(res, "Incorrect password.", "unlock-incorrect", 401);
+        const std::string grant = settings::generateLocalKey();
+        if (grant.empty()) return replyError(res, "Could not start a session", 500);
+        std::lock_guard lock(state.mutex);
+        if (state.accessPassword != record) return replyPasswordRequired(res);
+        clearAuthFailuresLocked(state.passwordFailures, peer);
+        auto& grants = state.accessGrants;
+        if (grants.size() >= kMaxAccessGrants)
+            grants.erase(std::min_element(grants.begin(), grants.end(),
+                                          [](const auto& a, const auto& b) { return a.second < b.second; }));
+        grants[grant] = Clock::now();
+        // No Max-Age: closing the browser forgets it.
+        res.set_header("Set-Cookie", "tr_access=" + grant + "; HttpOnly; SameSite=Lax; Path=/" + (secure ? "; Secure" : ""));
+    }
+    auto doc = MutJsonDoc::object();
+    doc.root().set("ok", true);
+    reply(res, doc);
+}
+
 enum class DirectAuthResult { Wrong, Ok, RateLimited };
 
 DirectAuthResult attemptDirectTokenAuth(std::mutex& mutex, const DirectConfig& directCfg,
@@ -244,6 +319,10 @@ DirectAuthResult attemptDirectTokenAuth(std::mutex& mutex, const DirectConfig& d
     return DirectAuthResult::Wrong;
 }
 } // namespace
+
+void replyPasswordRequired(Res& res) {
+    replyPasswordError(res, "Password required.", "unlock-password", 401);
+}
 
 void registerTailnetAuth(http::Server& server, HostState& state) {
     server.set_pre_routing_handler([&state](const Req& r, Res& res) {
@@ -277,7 +356,16 @@ void registerTailnetAuth(http::Server& server, HostState& state) {
         if (!checkBodyLimit(r, res)) {
             return http::Server::HandlerResponse::Handled;
         }
+        if (!hostLocal && !passwordSatisfied(state, r)) {
+            replyPasswordRequired(res);
+            return http::Server::HandlerResponse::Handled;
+        }
         return http::Server::HandlerResponse::Unhandled;
+    });
+    server.Post("/api/auth", [&state](const Req& r, Res& res) {
+        auto body = parseBody(r.body);
+        if (!body || !body.root()["password"].isString()) return replyPasswordRequired(res);
+        answerPassword(state, peerIP(r), body.root().str("password"), true, res);
     });
 }
 
@@ -371,14 +459,14 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
             return http::Server::HandlerResponse::Unhandled;
         }
 
-        if (r.path == "/api/direct" || r.path == "/api/settings" || r.path == "/api/peers") {
+        if (r.path == "/api/direct" || r.path == "/api/settings" || r.path == "/api/password" || r.path == "/api/peers") {
             replyError(res, "Local access required.", 403);
             return http::Server::HandlerResponse::Handled;
         }
 
         bool cookieAuth = false;
         std::string cookieVal;
-        if (extractDirectCookie(r, cookieVal)) {
+        if (extractCookie(r, "tr_direct", cookieVal)) {
             const auto now = Clock::now();
             int retryAfter = 0;
             bool invalidCookie = false;
@@ -418,6 +506,10 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
                     return http::Server::HandlerResponse::Handled;
                 }
             }
+            if (!passwordSatisfied(state, r)) {
+                replyPasswordRequired(res);
+                return http::Server::HandlerResponse::Handled;
+            }
         }
         return http::Server::HandlerResponse::Unhandled;
     });
@@ -426,6 +518,16 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
         const std::string peer = directPeerIP(r);
         auto bodyDoc = JsonDoc::parse(r.body);
         auto body = bodyDoc.root();
+        if (body.isObject() && body["password"].isString()) {
+            // The access code comes first, so only devices that know it can try passwords.
+            bool codeOk = false;
+            {
+                std::lock_guard lock(mutex);
+                codeOk = isDirectCookieValid(r, directCfg.token);
+            }
+            if (!codeOk) return replyAuthError(res, "Authentication required.", 401);
+            return answerPassword(state, peer, body.str("password"), false, res);
+        }
         const bool validBody = body.isObject() && body["token"].isString();
         if (!validBody) {
             int retryAfter = 0;
@@ -462,9 +564,19 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
 void expireAuthFailures(HostState& state) {
     const auto now = Clock::now();
     std::lock_guard lock(state.mutex);
-    for (auto it = state.authFailures.byPeer.begin(); it != state.authFailures.byPeer.end();) {
-        std::erase_if(it->second, [&](const auto& t) { return now - t >= std::chrono::seconds(60); });
-        if (it->second.empty()) it = state.authFailures.byPeer.erase(it);
+    for (auto* failures : {&state.authFailures, &state.passwordFailures}) {
+        for (auto it = failures->byPeer.begin(); it != failures->byPeer.end();) {
+            std::erase_if(it->second, [&](const auto& t) { return now - t >= std::chrono::seconds(60); });
+            if (it->second.empty()) it = failures->byPeer.erase(it);
+            else ++it;
+        }
+    }
+    // Watching the desktop sends no requests, so an open session keeps its own grant alive.
+    for (const auto& [id, active] : state.sessions) {
+        if (auto grant = state.accessGrants.find(active.accessGrant); grant != state.accessGrants.end()) grant->second = now;
+    }
+    for (auto it = state.accessGrants.begin(); it != state.accessGrants.end();) {
+        if (now - it->second >= kAccessGrantIdle) it = state.accessGrants.erase(it);
         else ++it;
     }
 }

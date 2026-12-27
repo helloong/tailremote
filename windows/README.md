@@ -2,6 +2,10 @@
 
 Install via the single-file `TailRemote-windows-x64-setup.exe` installer (or extract the portable `.zip` and run `TailRemote.exe` in the signed-in desktop session). Install Tailscale, connect it to the tailnet and enable HTTPS (or switch to LAN / VPN mode). The native Win32 panel uses the Windows system libraries. The tray menu opens the panel or quits the host. Use the HTTPS address shown in the panel on another tailnet device.
 
+## Connection password
+
+**Connection password**, at the right of the "Share This PC" heading, asks every viewer for a password before it can connect, over Tailscale and over LAN. Saving a new password disconnects everyone who is connected. To replace or remove a forgotten one, open the same setting on this PC. See [SECURITY.md](../SECURITY.md) for how it is stored and limited.
+
 ## Command-line build
 
 Use PowerShell, CMake 3.24+, Visual Studio 2022 C++ Build Tools with the target architecture and a recent Windows 10/11 SDK. The IDE is optional. The build script verifies downloaded SDKs and headers and writes intermediate files under LocalAppData/TailRemoteBuild.

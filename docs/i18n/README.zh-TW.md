@@ -58,6 +58,8 @@
 | **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.53 MB) · [可攜版 .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 鏡像](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
 | **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0.33 MB) · [支援矩陣](../../linux/README.md) |
 
+> **本分支**新增了上方上游安裝檔所沒有的兩項功能：同時檢視所有顯示器，以及連線密碼。如需使用，請[從原始碼建置主機端](../DEVELOPMENT.md)。
+
 1. **安裝主機端** - macOS 將 **TailRemote.app** 拖入 `/Applications` 並授予**螢幕錄製**與**輔助使用**權限；Windows 執行單檔安裝程式（詳見 [windows/README.md](../../windows/README.md)）；Linux (Wayland) 安裝 `.pkg.tar.zst` 或 `.deb` 套件並啟用 `tailremote-host.service`（完整支援矩陣見 [linux/README.md](../../linux/README.md)）。
 2. **啟用 HTTPS Certificates** - 在 [Tailscale 管理主控台](https://login.tailscale.com/admin/dns) 啟用 HTTPS 憑證；或切換為**區域網路 / VPN** 模式，相容本機區網、Headscale、NetBird、ZeroTier 或自建 WireGuard。
 3. **開啟即連** - 在任意瀏覽器開啟 `https://<你的主機名稱>.ts.net:7443`，或掃描 TailRemote 視窗中的 QR Code；無需安裝 TailRemote 檢視端（Tailscale 模式需裝置已加入 tailnet，區域網路 / VPN 模式可直接開啟）。
@@ -121,6 +123,8 @@
 - **專為桌面與觸控打造** - macOS 與 Windows 自動以無邊框獨立應用程式視窗開啟，Linux 提供原生 Wayland Hub 介面；手機與平板端提供流暢本機游標、支援單手按住滑動拖曳的浮動觸控列、隨系統切換的修飾鍵（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**`Maxxing`** / **`Data Saver`** 串流模式以及三區拖曳檔案傳輸（**下載**、**桌面**、**剪貼簿**）。
 - **虛擬顯示器與遠端解鎖** - 無螢幕 Mac 原生建立 HiDPI Retina 虛擬顯示器，Windows 一鍵安裝開源虛擬顯示器驅動程式（含 SHA-256 驗證），Linux 原生支援虛擬顯示器（Hyprland、Sway、GNOME 與 KDE Plasma 6），並透過極簡僅限本機的 `SMAppService` LaunchDaemon / Windows Service 支援鎖定畫面（Ctrl+Alt+Del）、UAC 提示與工作管理員等系統管理員權限視窗的遠端控制。
 - **針對真實邊緣場景打磨** - P2P 直連雙向剪貼簿與串流拖放檔案傳輸（無雲端中轉）、混合 DPI 與多螢幕異構精確座標映射、完整中日韓 IME 輸入法與跨系統鍵位／修飾鍵支援、舊款或無 GPU 主機自動軟體 H.264 備援，以及高封包遺失 Wi-Fi／行動弱網下的 TWCC 壅塞自適應與自動重連。
+- **同時檢視所有顯示器** - 主機有多台顯示器時，顯示器切換列會多出 `1+2` 按鈕，依主機的實際排列在同一畫面顯示所有顯示器，滑鼠、觸控與鍵盤可跨螢幕操作（macOS、Windows，以及 Hyprland / Sway 上的 Linux）。
+- **選用的連線密碼** - 在主機設定密碼後，除了 Tailscale 存取權或區域網路存取碼之外，每個檢視端都必須先輸入密碼才能看到畫面。macOS / Windows 在應用程式視窗的**連線密碼**中設定，Linux 使用 `tailremote password`（請見 [SECURITY.md](../../SECURITY.md)）。
 
 <br />
 
@@ -132,6 +136,7 @@ macOS、Windows 與 Linux 均內建純文字輸出的 `tailremote` CLI，方便�
 tailremote start                                           # 背景啟動主機端並輸出網址 (Linux: tailremote up)
 tailremote status                                          # 查詢網址、顯示器、權限、連線與線上節點
 tailremote wake <peer|mac>                                 # 透過區域網路或 Tailnet 中繼喚醒休眠節點 (macOS / Windows)
+tailremote password                                        # 設定或移除連線密碼 (Linux；macOS / Windows 請用應用程式視窗)
 tailremote display add --width 1920 --height 1080 --hidpi  # 建立 2x HiDPI 虛擬顯示器 (macOS)
 tailremote stop                                            # 停止主機端 (Linux: systemctl --user stop tailremote-host.service)
 ```

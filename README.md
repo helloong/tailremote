@@ -72,6 +72,8 @@ Or, if you prefer the traditional way:
 | **Windows** · 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.53 MB) · [Portable .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 Mirror](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
 | **Linux** · Wayland ([Support Matrix](linux/README.md)) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0.33 MB) |
 
+> **This fork** adds two features that the upstream downloads above do not have: viewing all monitors at once, and a connection password. To use them, [build the host from source](docs/DEVELOPMENT.md).
+
 1. **Install the host** on the machine you want to control - on macOS, drag **TailRemote.app** to `/Applications` and grant **Screen Recording** & **Accessibility**; on Windows, run the single-file installer (see [windows/README.md](windows/README.md)); on Linux (Wayland), install the `.pkg.tar.zst` or `.deb` package and enable `tailremote-host.service` (see [linux/README.md](linux/README.md) for the full support matrix).
 2. **Enable HTTPS Certificates** in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns) - or switch TailRemote to **LAN / VPN** mode for local networks, Headscale, NetBird, ZeroTier, or custom WireGuard.
 3. **Connect** by opening `https://<your-machine>.ts.net:7443` in any browser or scanning the QR code in TailRemote - no TailRemote viewer app needed (in Tailscale mode, your viewing device needs tailnet access; in LAN / VPN mode, open directly).
@@ -141,6 +143,8 @@ Or, if you prefer the traditional way:
 - **Built for desktop and touch** - Opens as a frameless desktop app window on macOS and Windows, or a native Wayland Hub UI on Linux; on phones and tablets, adds a smooth local cursor, floating touch controls with one-handed hold-and-slide drag, OS-aware modifier keys (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), **`Maxxing`** / **`Data Saver`** stream modes, and drag-and-drop file transfer (**Downloads**, **Desktop**, **Clipboard**).
 - **Virtual displays & remote unlock** - Creates native HiDPI virtual displays on headless Macs, offers a 1-click signed virtual display driver on Windows, supports native virtual displays on Linux (Hyprland, Sway, GNOME, and KDE Plasma 6), and includes an optional local background helper so you can unlock the Lock Screen (Ctrl+Alt+Del), answer UAC prompts, and control elevated apps like Task Manager remotely.
 - **Built for real-world edge cases** - Bidirectional clipboard and streaming drag-and-drop file transfer directly over P2P with no cloud relay, mixed-DPI multi-monitor coordinate mapping, full CJK IME and cross-OS modifier/keymap support, automatic software H.264 fallback on legacy or GPU-less hosts, and TWCC congestion adaptation with automatic reconnection on lossy Wi-Fi and cellular networks.
+- **All monitors at once** - On a multi-monitor host, the display switcher adds a `1+2` button that shows every monitor in one view, arranged as on the host, with mouse, touch, and keyboard working across all of them (macOS, Windows, and Linux on Hyprland / Sway).
+- **Optional connection password** - Set a password on the host and every viewer has to enter it before anything is shown, on top of Tailscale access or the LAN access code. Find it under **Connection password** in the macOS / Windows app window, or run `tailremote password` on Linux (see [SECURITY.md](SECURITY.md)).
 
 ### `TailRTC` vs. Google `libwebrtc` Benchmark
 
@@ -216,6 +220,7 @@ macOS, Windows, and Linux ship a clean `tailremote` CLI with plain-text output f
 tailremote start                                           # Start host silently & print URL (Linux: tailremote up)
 tailremote status                                          # URL, displays, permissions, active sessions & peers
 tailremote wake <peer|mac>                                 # Wake a sleeping peer over LAN or Tailnet relay (macOS / Windows)
+tailremote password                                        # Set or remove the connection password (Linux; use the app window on macOS / Windows)
 tailremote display add --width 1920 --height 1080 --hidpi  # Create a 2x HiDPI virtual display (macOS)
 tailremote stop                                            # Stop host (Linux: systemctl --user stop tailremote-host.service)
 ```

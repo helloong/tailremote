@@ -768,12 +768,35 @@ void testMagnify() {
     CHECK(sink.events.size() == 1 && isCtrl(sink.events[0], true));
 }
 
+void testDesktopSpace() {
+    RecordedSink sink;
+    const RECT desktop = Input::desktopBounds();
+    // A display covering only the left half of the desktop.
+    const RECT half{desktop.left, desktop.top, desktop.left + (desktop.right - desktop.left) / 2, desktop.bottom};
+    Input input(half, RecordedSink::callback, &sink);
+    const uint8_t rightEdge[10] = {0x01, 0, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0};
+    const auto moveX = [&] {
+        sink.clear();
+        input.receiveBinary(rightEdge, sizeof(rightEdge));
+        CHECK(sink.events.size() == 1);
+        return sink.events[0].mi.dx;
+    };
+    CHECK(moveX() < 40000);
+    input.setDesktopSpace(true);
+    CHECK(moveX() > 60000);
+    input.setBounds(half); // Switching the captured display keeps the desktop mapping.
+    CHECK(moveX() > 60000);
+    input.setDesktopSpace(false);
+    CHECK(moveX() < 40000);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     testScanCodeMapping();
     testHeldKeysRepeatReleaseAndMalformed();
     testMouseButtonsAndXButtons();
+    testDesktopSpace();
     testLayoutTranslationMatrix();
     testFractionalWheelAndClose();
     testBinaryText();

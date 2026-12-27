@@ -13,9 +13,12 @@ public:
 
     explicit Input(RECT bounds, InputSink sink = nullptr, void* sinkCtx = nullptr,
                    PenSink penSink = nullptr, void* penSinkCtx = nullptr)
-        : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx), stylus_(penSink, penSinkCtx) {}
+        : displayBounds_(bounds), bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx), stylus_(penSink, penSinkCtx) {}
     RECT bounds() { std::lock_guard lock(mutex_); return bounds_; }
+    static RECT desktopBounds();
     void setBounds(RECT bounds);
+    // Maps coordinates across every monitor instead of the captured one.
+    void setDesktopSpace(bool enabled);
     void setStylusTimeoutMs(DWORD timeoutMs) {
         std::lock_guard lock(mutex_);
         stylus_.setInactivityTimeoutMs(timeoutMs);
@@ -35,7 +38,9 @@ private:
     void handleMagnify(uint8_t phase, bool hasPos, double x, double y, double amount);
     void releaseLocked();
 
+    RECT displayBounds_;
     RECT bounds_;
+    bool desktopSpace_ = false;
     InputSink sink_ = nullptr;
     void* sinkCtx_ = nullptr;
     std::mutex mutex_;

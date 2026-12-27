@@ -15,6 +15,7 @@ namespace tv::settings {
 namespace {
 
 std::mutex gSettingsMutex;
+constexpr wchar_t kAccessPasswordFile[] = L"access.key";
 
 bool isRunningAsSystem() {
     SID_IDENTIFIER_AUTHORITY ntAuth = SECURITY_NT_AUTHORITY;
@@ -419,7 +420,7 @@ bool restoreServiceUserAccess() {
     if (dir.empty()) return false;
     if (GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES) {
         if (!securePathHandle(dir, true, true, &sid)) return false;
-        for (const auto& file : {path, fs::join(dir, L"local.key")}) {
+        for (const auto& file : {path, fs::join(dir, L"local.key"), fs::join(dir, kAccessPasswordFile)}) {
             if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES &&
                 !securePathHandle(file, false, true, &sid)) return false;
         }
@@ -651,6 +652,49 @@ void removeLocalKey(std::string_view expectedKey, const std::wstring& pathOverri
         if (diff != 0) return;
     }
     DeleteFileW(path.c_str());
+}
+
+std::string readAccessPassword(const std::wstring& pathOverride) {
+    std::lock_guard lock(gSettingsMutex);
+    const std::wstring path =
+        pathOverride.empty() ? fs::join(fs::parentPath(resolveSettingsPath()), kAccessPasswordFile) : pathOverride;
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) return {};
+    }
+    if (pathOverride.empty()) ensurePrivateMachineDirAcl(fs::parentPath(path), path, true);
+    std::string record = readFileBytes(path);
+    while (!record.empty() && (record.back() == '\n' || record.back() == '\r')) record.pop_back();
+    return record.empty() ? "unreadable" : record;
+}
+
+bool writeAccessPassword(std::string_view record, const std::wstring& pathOverride, std::string* err) {
+    std::lock_guard lock(gSettingsMutex);
+    const std::wstring path =
+        pathOverride.empty() ? fs::join(fs::parentPath(resolveSettingsPath()), kAccessPasswordFile) : pathOverride;
+    const std::wstring parent = fs::parentPath(path);
+    if (parent.empty() || isPathReparsePoint(parent) || isPathReparsePoint(path)) {
+        if (err) *err = "Invalid password file path";
+        return false;
+    }
+    if (record.empty()) {
+        if (DeleteFileW(path.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND)
+            return true;
+        if (err) *err = "Could not remove the password";
+        return false;
+    }
+    if (pathOverride.empty() && (!createPrivateDirectory(parent) || !ensurePrivateMachineDirAcl(parent, path, true))) {
+        if (err) *err = "Could not secure settings directory";
+        return false;
+    }
+    std::string payload(record);
+    payload.push_back('\n');
+    if (!writeAtomicNoReparse(path, payload, "password file", err)) return false;
+    if (pathOverride.empty() && !securePathHandle(path, false, true)) {
+        if (err) *err = "Could not secure password file";
+        return false;
+    }
+    return true;
 }
 
 bool refreshLocalKeyAcl(const std::wstring& pathOverride, bool onlyIfUserChanged) {

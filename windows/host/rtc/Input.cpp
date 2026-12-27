@@ -235,8 +235,21 @@ void Input::handleMagnify(uint8_t phase, bool hasPos, double x, double y, double
         if (delta) mouse(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(delta));
     }
 }
+RECT Input::desktopBounds() {
+    const LONG x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    return RECT{x, y, x + GetSystemMetrics(SM_CXVIRTUALSCREEN), y + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
+}
+void Input::setDesktopSpace(bool enabled) {
+    std::lock_guard lock(mutex_);
+    if (desktopSpace_ == enabled) return;
+    stylus_.release();
+    desktopSpace_ = enabled;
+    bounds_ = enabled ? desktopBounds() : displayBounds_;
+}
 void Input::setBounds(RECT bounds) {
     std::lock_guard lock(mutex_);
+    displayBounds_ = bounds;
+    if (desktopSpace_) return;
     if (!EqualRect(&bounds_, &bounds)) {
         stylus_.release();
         bounds_ = bounds;
@@ -250,6 +263,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
     if (!sink_ && syncDesktop()) {
         stylus_.notifyDesktopChanged();
     }
+    if (desktopSpace_) bounds_ = desktopBounds(); // Monitors can move or go away at any time.
     switch (tag) {
     case 0x01: { // mousemove: type(u8=1), mods(u8), x(u16), y(u16), seq(u32)
         if (len != 10) return;

@@ -150,6 +150,166 @@ static void auth_clear_all_failures_locked(tr_host_t *host) {
     memset(host->auth_fails, 0, sizeof(host->auth_fails));
 }
 
+/* A viewer that stays disconnected this long has to enter the password again. */
+#define TR_ACCESS_GRANT_IDLE_MS (10ULL * 60ULL * 1000ULL)
+
+static access_grant_t *find_grant_locked(tr_host_t *host, const char *id) {
+    if (!id[0]) return NULL;
+    for (int i = 0; i < TR_MAX_ACCESS_GRANTS; ++i) {
+        access_grant_t *g = &host->access_grants[i];
+        if (g->id[0] && tailhttp_const_time_eq(g->id, id)) return g;
+    }
+    return NULL;
+}
+
+void tr_host_touch_grant_locked(tr_host_t *host, const char *id) {
+    access_grant_t *g = find_grant_locked(host, id);
+    if (g) g->last_used_ms = tr_host_now_ms();
+}
+
+bool tr_host_access_granted_locked(tr_host_t *host, const tailhttp_req_t *req) {
+    if (!host->access_password[0]) return true;
+    char id[TR_ACCESS_GRANT_CAP] = {0};
+    if (!tailhttp_cookie(req, "tr_access", id, sizeof(id))) return false;
+    access_grant_t *g = find_grant_locked(host, id);
+    uint64_t now = tr_host_now_ms();
+    if (!g || now - g->last_used_ms >= TR_ACCESS_GRANT_IDLE_MS) return false;
+    g->last_used_ms = now;
+    return true;
+}
+
+static bool access_granted(tr_host_t *host, const tailhttp_req_t *req) {
+    pthread_mutex_lock(&host->mu);
+    bool ok = tr_host_access_granted_locked(host, req);
+    pthread_mutex_unlock(&host->mu);
+    return ok;
+}
+
+static void send_password_error(tailhttp_conn_t *conn, int status, const char *message, const char *code,
+                                const char *extra) {
+    char body[192];
+    int n = snprintf(body, sizeof(body),
+                     "{\"error\":\"%s\",\"code\":\"%s\",\"authRequired\":true,\"passwordRequired\":true}",
+                     message, code);
+    tailhttp_send_json(conn, status, body, (size_t)n, extra);
+}
+
+void tr_host_send_password_required(tailhttp_conn_t *conn) {
+    send_password_error(conn, 401, "Password required.", "unlock-password", NULL);
+}
+
+/* TailRemote hosts call these on each other without a password. They carry no desktop content:
+   discovery, ending the caller's own sessions, and the wake relay. */
+static bool needs_password(const char *path) {
+    return strncmp(path, "/api/", 5) == 0 && strcmp(path, "/api/auth") != 0 && strcmp(path, "/api/device") != 0 &&
+           strcmp(path, "/api/control-state") != 0 && strcmp(path, "/api/wake") != 0;
+}
+
+static void answer_password(tr_host_t *host, tailhttp_conn_t *conn, const char *caller_ip,
+                            const char *password, bool secure) {
+    char record[TR_ACCESS_RECORD_CAP];
+    pthread_mutex_lock(&host->mu);
+    snprintf(record, sizeof(record), "%s", host->access_password);
+    pthread_mutex_unlock(&host->mu);
+    if (!record[0]) {
+        tailhttp_send_json(conn, 200, "{\"ok\":true}", 11, NULL);
+        return;
+    }
+    /* Counted apart from access-code misses, so knowing the code does not reset password guesses. */
+    char peer[64];
+    snprintf(peer, sizeof(peer), "pw %s", caller_ip);
+    int retry_after = auth_rate_limit_retry_after(host, peer);
+    if (retry_after > 0) {
+        char extra[48];
+        snprintf(extra, sizeof(extra), "Retry-After: %d\r\n", retry_after);
+        send_password_error(conn, 429, "Too many attempts. Try again in a minute.", "unlock-limited", extra);
+        return;
+    }
+    /* Recorded before the slow check so parallel guesses cannot slip past the limit. Success clears it. */
+    auth_record_failure(host, peer);
+    if (!tr_access_password_matches(password, record)) {
+        send_password_error(conn, 401, "Incorrect password.", "unlock-incorrect", NULL);
+        return;
+    }
+    char id[TR_ACCESS_GRANT_CAP];
+    if (!tr_access_random_grant(id)) {
+        tailhttp_send_error(conn, 500, "Could not start a session", NULL, false);
+        return;
+    }
+    pthread_mutex_lock(&host->mu);
+    bool current = strcmp(host->access_password, record) == 0;
+    if (current) {
+        access_grant_t *slot = &host->access_grants[0];
+        for (int i = 1; i < TR_MAX_ACCESS_GRANTS; ++i) {
+            if (host->access_grants[i].last_used_ms < slot->last_used_ms) slot = &host->access_grants[i];
+        }
+        memcpy(slot->id, id, sizeof(slot->id));
+        slot->last_used_ms = tr_host_now_ms();
+    }
+    pthread_mutex_unlock(&host->mu);
+    if (!current) {
+        tr_host_send_password_required(conn);
+        return;
+    }
+    auth_clear_failures(host, peer);
+    /* No Max-Age: closing the browser forgets it. */
+    char cookie[192];
+    snprintf(cookie, sizeof(cookie), "Set-Cookie: tr_access=%s; HttpOnly; SameSite=Lax; Path=/%s\r\n",
+             id, secure ? "; Secure" : "");
+    tailhttp_send_json(conn, 200, "{\"ok\":true}", 11, cookie);
+}
+
+static void handle_password_setting(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+    tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
+    const char *password = tr_jv_str(tr_jv_get(body, "password"), NULL);
+    char record[TR_ACCESS_RECORD_CAP] = {0};
+    const char *problem = NULL;
+    int status = 400;
+    if (!password) {
+        problem = "Expected a password";
+    } else if (password[0] && !tr_access_password_valid(password)) {
+        problem = "Use at least 6 characters.";
+    } else if (password[0] && !tr_access_password_hash(password, record)) {
+        problem = "Could not protect the password";
+        status = 500;
+    }
+    tr_json_free(body);
+    if (problem) {
+        tailhttp_send_error(conn, status, problem, NULL, false);
+        return;
+    }
+
+    pthread_mutex_lock(&host->direct_ctrl_mu);
+    if (!tr_access_password_save(record)) {
+        pthread_mutex_unlock(&host->direct_ctrl_mu);
+        tailhttp_send_error(conn, 500, "Could not save the password", NULL, false);
+        return;
+    }
+    tr_session_t *ended[TR_MAX_SESSIONS];
+    int ended_count = 0;
+    bool need_wake = false;
+    pthread_mutex_lock(&host->mu);
+    memcpy(host->access_password, record, sizeof(host->access_password));
+    memset(host->access_grants, 0, sizeof(host->access_grants));
+    auth_clear_all_failures_locked(host);
+    /* Everyone connects again with the new password. Removing it interrupts nobody. */
+    for (int i = 0; record[0] && i < TR_MAX_SESSIONS; ++i) {
+        tr_session_t *s = host->sessions[i];
+        if (s && tr_host_detach_session_locked(host, s)) ended[ended_count++] = s;
+    }
+    if (ended_count > 0) {
+        tr_host_refresh_idle_inhibit_locked(host);
+        need_wake = tr_host_update_idle_state_locked(host);
+    }
+    pthread_mutex_unlock(&host->mu);
+    pthread_mutex_unlock(&host->direct_ctrl_mu);
+
+    if (ended_count > 0) tr_host_sync_sleep_inhibit(host);
+    for (int i = 0; i < ended_count; ++i) tr_host_teardown_session_resources(ended[i]);
+    if (need_wake) tr_host_wake_reaper(host);
+    tailhttp_send_json(conn, 200, "{\"ok\":true}", 11, NULL);
+}
+
 static bool host_is_streaming(const tailhttp_req_t *req, void *userdata) {
     (void)userdata;
     return strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/files/upload") == 0;
@@ -437,7 +597,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                          "Referrer-Policy: no-referrer\r\n"
                          "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000\r\n",
                          cur_tok);
-                tr_host_handle_index_html(host, conn, req, is_direct_req, true, cookie_hdr);
+                tr_host_handle_index_html(host, conn, req, is_direct_req, access_granted(host, req), cookie_hdr);
                 return;
             }
             auth_record_failure(host, req->peer_ip);
@@ -455,6 +615,19 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             pthread_mutex_lock(&host->mu);
             snprintf(cur_tok, sizeof(cur_tok), "%s", host->direct_token);
             pthread_mutex_unlock(&host->mu);
+            const char *password = tr_jv_str(tr_jv_get(body, "password"), NULL);
+            if (password) {
+                /* The access code comes first, so only devices that know it can try passwords. */
+                char code[128] = {0};
+                if (cur_tok[0] && tailhttp_cookie(req, "tr_auth", code, sizeof(code)) &&
+                    tailhttp_const_time_eq(code, cur_tok)) {
+                    answer_password(host, conn, req->peer_ip, password, false);
+                } else {
+                    tailhttp_send_error(conn, 401, "Authentication required.", NULL, true);
+                }
+                tr_json_free(body);
+                return;
+            }
             bool valid = tr_host_direct_token_matches(tok, cur_tok);
             tr_json_free(body);
             if (!valid) {
@@ -509,6 +682,22 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         }
     }
 
+    if (!is_direct_req && strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/auth") == 0) {
+        tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
+        const char *password = tr_jv_str(tr_jv_get(body, "password"), NULL);
+        char caller_ip[64];
+        tr_host_get_caller_ip(host, req, is_direct_req, caller_ip, sizeof(caller_ip));
+        if (password) answer_password(host, conn, caller_ip, password, true);
+        else tr_host_send_password_required(conn);
+        tr_json_free(body);
+        return;
+    }
+
+    if (!local && needs_password(req->path) && !access_granted(host, req)) {
+        tr_host_send_password_required(conn);
+        return;
+    }
+
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/unlock") == 0) {
         tr_host_handle_unlock(host, conn, req);
         return;
@@ -550,6 +739,15 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
         handle_direct_control(host, conn, req);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/password") == 0) {
+        if (!local || is_direct_req) {
+            tailhttp_send_error(conn, 403, "Local access required.", NULL, false);
+            return;
+        }
+        handle_password_setting(host, conn, req);
         return;
     }
 
@@ -605,7 +803,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     /* SPA entry points & static web/ assets */
     if (strcmp(req->path, "/") == 0 || strcmp(req->path, "/index.html") == 0 ||
         strncmp(req->path, "/display/", 9) == 0) {
-        bool allow_inline = !is_direct_req || direct_cookie_auth;
+        bool allow_inline = local || ((!is_direct_req || direct_cookie_auth) && access_granted(host, req));
         const char *extra = clear_stale_cookie
             ? "Cache-Control: no-store\r\n" TR_CLEAR_AUTH_COOKIE_HDR
             : NULL;

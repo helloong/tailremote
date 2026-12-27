@@ -310,7 +310,7 @@ void pumpDirectToggleQueue() {
     std::thread([owner, target] {
         auto doc = tv::MutJsonDoc::object();
         doc.root().set("enabled", target);
-        auto err = updateDirect(doc.dump());
+        auto err = postHostChange(L"/api/direct", doc.dump());
         auto *ptr = err ? new std::wstring(*err) : nullptr;
         if (!PostMessageW(owner, directToggleStepDone, target ? 1 : 0, (LPARAM)ptr))
             delete ptr;
@@ -327,16 +327,19 @@ void toggleDirectOptimistic(bool next) {
     pumpDirectToggleQueue();
 }
 
-void sendDirectAction(std::string payload) {
+void sendHostChange(const wchar_t *path, std::string payload) {
     HWND owner = window;
-    std::thread([owner, payload = std::move(payload)] {
-        auto err = updateDirect(payload);
+    std::thread([owner, path, payload = std::move(payload)] {
+        auto err = postHostChange(path, payload);
         auto *ptr = err ? new std::wstring(*err) : nullptr;
         if (!PostMessageW(owner, directDone, 0, (LPARAM)ptr))
             delete ptr;
     }).detach();
 }
 
+void sendDirectAction(std::string payload) {
+    sendHostChange(L"/api/direct", std::move(payload));
+}
 
 void beginDiscovery(bool background) {
     if (discovering || IsIconic(window))
@@ -607,6 +610,7 @@ void activate(int id) {
         refresh();
         return;
     }
+    case AccessPassword: openPasswordPopover(); return;
     case Copy: copy(); return;
     }
 }

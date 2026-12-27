@@ -78,6 +78,7 @@ void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase, bool has_pos, do
 void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods) { (void)in; (void)dom_code; (void)down; (void)mods; }
 void tr_input_text(tr_input_t *in, const char *utf8_text) { (void)in; (void)utf8_text; }
 void tr_input_release_all(tr_input_t *in) { (void)in; }
+void tr_input_set_output(tr_input_t *in, const char *display_id) { (void)in; (void)display_id; }
 void tr_input_set_portal_session(tr_input_t *in, struct tr_portal_session *portal) { (void)in; (void)portal; }
 void tr_input_destroy(tr_input_t *in) { (void)in; }
 
@@ -301,6 +302,14 @@ int main(void) {
     make_pen(pkt, 0u, false, false, false, false, 1000u, 1000u, 0u, 0, 0, 0u, 0u, 10u);
     tr_stylus_uinput_handle(&st, pkt, sizeof(pkt), NULL, &pen_up);
     CHECK(drain_events(pfd[0], evs, 64) == 0);
+
+    /* Without a display the pen spans the whole layout. */
+    tr_stylus_uinput_set_display(&st, NULL);
+    make_pen(pkt, 0u, false, false, false, false, 32768u, 16384u, 0u, 0, 0, 0u, 0u, 11u);
+    tr_stylus_uinput_handle(&st, pkt, sizeof(pkt), NULL, &pen_up);
+    n = drain_events(pfd[0], evs, 64);
+    CHECK(find_ev_val(evs, n, EV_ABS, ABS_X, &mapped_x) && mapped_x == 32768);
+    CHECK(find_ev_val(evs, n, EV_ABS, ABS_Y, &mapped_y) && mapped_y == 16384);
 
     /* Full release resets seq so seq=1 hover is accepted on next stroke/session */
     tr_stylus_uinput_release(&st, NULL);

@@ -301,6 +301,37 @@ class HTTPContract(unittest.TestCase):
             r=self.post('/api/auth',b'{"token":"wrong"}',headers={'Origin':f'http://127.0.0.1:{p}','X-Forwarded-For':f'203.0.113.{i}'},port=p)
             self.assertEqual(r[0],401 if i<5 else 429); self.assertTrue(json.loads(r[2])['authRequired'])
         self.assertEqual(self.request('/api/status',headers={'Cookie':'tr_direct='+token},port=p)[0],429)
+    def test_access_password(self):
+        (self.web / 'index.html').write_bytes(b'<!doctype html><script></script>')
+        p, token = self.enable(); origin = {'Origin': f'http://127.0.0.1:{p}'}
+        code = {'Cookie': 'tr_direct='+token}
+        status = lambda headers: self.request('/api/status', headers=headers, port=p)
+        auth = lambda password, headers=code: self.post('/api/auth', json.dumps({'password': password}).encode(), headers=dict(headers, **origin), port=p)
+        setting = lambda password: self.post('/api/password', json.dumps({'password': password}).encode())
+        self.assertFalse(json.loads(self.request('/api/status')[2])['accessPassword'])
+        self.assertIn(b'__trInitialStatus=', self.request('/', headers=code, port=p)[2])
+        self.assertEqual(self.post('/api/password', b'{"password":"abcdef"}', headers=dict(code, **origin), port=p)[0], 403)
+        self.assertEqual(self.post('/api/password', b'{}')[0], 400)
+        self.assertEqual(setting('short')[0], 400)
+        self.assertEqual(setting('비밀번호 123')[0], 200)
+        self.assertTrue(json.loads(self.request('/api/status')[2])['accessPassword'])
+        r = status(code); self.assertEqual(r[0], 401); self.assertTrue(json.loads(r[2])['passwordRequired'])
+        self.assertNotIn(b'__trInitialStatus=', self.request('/', headers=code, port=p)[2])
+        for path, method in [('/api/offer', 'POST'), ('/api/files/upload', 'POST'), ('/api/files/download?token=known', 'GET')]:
+            self.assertEqual(self.request(path, method, dict(code, **origin), port=p)[0], 401)
+        self.assertEqual(self.request('/api/device', headers=code, port=p)[0], 200)
+        self.assertEqual(auth('비밀번호 123', {})[0], 401)
+        self.assertEqual(auth('비밀번호 124')[0], 401)
+        r = auth('비밀번호 123'); self.assertEqual(r[0], 200)
+        granted = {'Cookie': code['Cookie'] + '; ' + r[1]['set-cookie'].split(';')[0]}
+        self.assertEqual(status(granted)[0], 200)
+        self.assertNotIn('accessPassword', json.loads(status(granted)[2]))
+        self.assertIn(b'__trInitialStatus=', self.request('/', headers=granted, port=p)[2])
+        self.assertEqual(setting('another one')[0], 200)
+        self.assertEqual(status(granted)[0], 401)
+        self.assertEqual([auth('nope')[0] for _ in range(6)], [401]*5 + [429])
+        self.assertEqual(setting('')[0], 200)
+        self.assertEqual(status(code)[0], 200)
     def test_direct_hot_swap_rollback_disable(self):
         p,token=self.enable(); q=unused_port(); self.direct(q)
         self.wait(lambda:self.request(port=q)[0]==200)

@@ -424,6 +424,22 @@ void tr_panel_cleanup_autostart(tr_wl_panel_t *p) {
     }
 }
 
+/* The panel reads raw key codes, so a terminal takes the password with the user's own keyboard layout. */
+static void action_edit_password(tr_wl_panel_t *p) {
+    if (p->cfg.fuzz_steps > 0) return;
+    char exe[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    char cmd[1024];
+    int len = -1;
+    if (n > 0) {
+        exe[n] = '\0';
+        if (!strchr(exe, '\'')) len = snprintf(cmd, sizeof(cmd), "'%s' password", exe);
+    }
+    if (len <= 0 || (size_t)len >= sizeof(cmd) || !tr_update_run_in_terminal(cmd)) {
+        tr_panel_show_toast(p, "Run `tailremote password` in a terminal", 3200);
+    }
+}
+
 static void action_toggle_launch_at_login(tr_wl_panel_t *p) {
     bool next = !p->state.launch_at_login;
     if (p->cfg.fuzz_steps > 0) {
@@ -668,6 +684,9 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         tr_panel_show_toast(p, msg, 1800);
         break;
     }
+    case TR_HIT_PASSWORD:
+        action_edit_password(p);
+        break;
     case TR_HIT_LAUNCH_LOGIN:
         action_toggle_launch_at_login(p);
         break;

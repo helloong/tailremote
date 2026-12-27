@@ -502,13 +502,24 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                login_tw + 2.0, l->footer.h,
                                &f_footer, login_hot ? pal->fg : pal->fg_secondary);
 
+        bool password_hot = (hovered.kind == TR_HIT_PASSWORD);
+        double password_tw = 0.0, password_th = 0.0;
+        tr_panel_measure_text(g, cr, "Password", &f_footer, 200.0, &password_tw, &password_th);
+        double password_x = l->launch_login_box.x - 16.0 - password_tw;
+        l->password_box.x = floor(password_x - 8.0 - l->password_box.w);
+        l->password_hit.x = l->password_box.x;
+        l->password_hit.w = password_x + password_tw - l->password_hit.x;
+        tr_panel_draw_checkbox(g, cr, l->password_box, st->access_password, password_hot, pal);
+        tr_panel_draw_text_box(g, cr, "Password", password_x, l->footer.y, password_tw + 2.0, l->footer.h,
+                               &f_footer, password_hot ? pal->fg : pal->fg_secondary);
+
         if (st->update_available && st->update_latest[0]) {
             bool upd_hot = (hovered.kind == TR_HIT_FOOTER_UPDATE);
             bool upd_prs = (pressed.kind == TR_HIT_FOOTER_UPDATE);
             char ulabel[72];
             snprintf(ulabel, sizeof(ulabel), "v%s", st->update_latest);
             double utw = 0.0, uth = 0.0;
-            double max_uw = l->launch_login_box.x - (l->content_x + (double)TR_OUTER_MARGIN) - 12.0;
+            double max_uw = l->password_box.x - (l->content_x + (double)TR_OUTER_MARGIN) - 12.0;
             if (max_uw < 64.0) max_uw = 64.0;
             tr_panel_measure_text(g, cr, ulabel, &f_pill, max_uw - 30.0, &utw, &uth);
             double up_w = utw + 30.0;

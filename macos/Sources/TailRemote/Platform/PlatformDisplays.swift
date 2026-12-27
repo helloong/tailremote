@@ -528,7 +528,7 @@ final class PlatformDisplays {
             "width": swap ? mode.height : mode.width, "height": swap ? mode.width : mode.height,
             "pixelWidth": swap ? mode.pixelHeight : mode.pixelWidth,
             "pixelHeight": swap ? mode.pixelWidth : mode.pixelHeight, "refreshRate": mode.refreshRate,
-            "hdr": MediaColor.supportsHDR(id),
+            "hdr": MediaColor.supportsHDR(id), "bounds": Self.dictionary(CGDisplayBounds(id)),
             "primary": id == CGMainDisplayID(), "isVirtual": virtual,
             "canRestore": settings.originalModes?[key].map { !$0.matches(mode) } ?? false,
         ]
@@ -536,6 +536,10 @@ final class PlatformDisplays {
             info["modes"] = PlatformDisplayMode.compatibleModes(on: id, current: cgMode)
         }
         return info
+    }
+
+    static func dictionary(_ rect: CGRect) -> [String: Any] {
+        ["x": Int(rect.minX), "y": Int(rect.minY), "width": Int(rect.width), "height": Int(rect.height)]
     }
 
     func list() -> [[String: Any]] {

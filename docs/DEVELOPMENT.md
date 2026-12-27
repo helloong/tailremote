@@ -16,7 +16,7 @@ open ~/Applications/TailRemote.app
 
 This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/tailremote`.
 
-Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
+Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`. The connection password, if set, is kept as a salted hash in `access.key`, next to `settings.json` on every platform. On macOS and Linux, `TAILREMOTE_SETTINGS_PATH` moves both files, for example for a test host.
 
 ### Windows
 Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
@@ -33,6 +33,12 @@ Requires CMake, Ninja, GCC, `wayland`, `wayland-protocols`, `libpipewire`, `wl-c
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build linux/build
 ctest --test-dir linux/build --output-on-failure
+```
+
+Build a `.deb` for the machine's architecture on Ubuntu 24.04 or Debian (see [linux/README.md](../linux/README.md) for the packages it needs):
+
+```sh
+./linux/packaging/deb/build-deb.sh --binary linux/build/tailremote --version <version> --arch amd64 --out-dir dist
 ```
 
 ### Slim WebRTC Source Build (macOS Benchmark / Receiver Harness Only)
@@ -62,6 +68,8 @@ NOTARY_PROFILE=tailremote ./macos/release.sh
 ```
 
 Output artifacts are written to `macos/dist/`.
+
+Without a certificate, `./macos/build.sh` still builds an ad-hoc signed `macos/.build/TailRemote.app` for personal use. macOS warns when such an app is first opened on another Mac, and asks for Screen Recording and Accessibility again after each new build. `release.sh` has no unsigned mode.
 
 ---
 

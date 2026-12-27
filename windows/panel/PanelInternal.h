@@ -43,6 +43,7 @@ using Microsoft::WRL::ComPtr;
 constexpr wchar_t mainClass[] = L"TailRemote.NativePanel";
 constexpr wchar_t portClass[] = L"TailRemote.PortPopover";
 constexpr wchar_t vddClass[] = L"TailRemote.VddDialog";
+constexpr wchar_t passwordClass[] = L"TailRemote.PasswordPopover";
 
 
 constexpr UINT fetched = WM_APP + 1, discovered = WM_APP + 2, serviceDone = WM_APP + 3, directDone = WM_APP + 4,
@@ -72,11 +73,13 @@ enum ID {
     TsCopyAiBtn = 32,
     DirCopyAiBtn = 33,
     TsGetTailscale = 34,
+    AccessPassword = 35,
     StatusLabel, SectionLabel, HostLabel, HintLabel, DirectTitle, DirectSubtitle, NoInterface,
     PeersTitle, EmptyLabel, FirstPeer
 };
 enum PortPopID { PortEdit = 151, PortApply = 152 };
 enum VddID { VddInstall = 301, VddCancel = 302 };
+enum PasswordPopID { PasswordEdit = 401, PasswordConfirm = 402, PasswordApply = 403, PasswordRemove = 404 };
 
 enum class ShareTab { Tailscale, Direct };
 
@@ -123,6 +126,11 @@ struct DialogState {
     bool portHintError = false;
     bool portApplying = false;
 
+    HWND passwordWindow = nullptr, passwordEdit = nullptr, passwordConfirm = nullptr;
+    HWND passwordApplyBtn = nullptr, passwordRemoveBtn = nullptr;
+    HFONT passwordFont = nullptr;
+    std::wstring passwordError;
+
     std::optional<tv::updater::UpdateInfo> activeUpdateInfo;
     std::string activeUpdateCurrentVer;
     bool updateCheckBusy = false, updateApplyBusy = false, updatePromptOpen = false;
@@ -147,6 +155,7 @@ std::wstring getText(HWND h);
 void refresh();
 void render(bool forceLayout = false);
 void resetRenderCache();
+void sendHostChange(const wchar_t *path, std::string payload);
 void sendDirectAction(std::string payload);
 LRESULT CALLBACK hoverProc(HWND w, UINT msg, WPARAM a, LPARAM b, UINT_PTR, DWORD_PTR);
 
@@ -197,6 +206,9 @@ UINT showPopupMenu(HWND owner, int screenX, int screenY, const std::vector<Popup
 LRESULT CALLBACK portProc(HWND w, UINT msg, WPARAM a, LPARAM b);
 void openPortPopover();
 void applyPortFromPopover();
+LRESULT CALLBACK passwordProc(HWND w, UINT msg, WPARAM a, LPARAM b);
+void openPasswordPopover();
+void applyPasswordFromPopover();
 LRESULT CALLBACK vddProc(HWND w, UINT msg, WPARAM a, LPARAM b);
 void openVddDialog();
 void startUpdateCheck(bool manual);

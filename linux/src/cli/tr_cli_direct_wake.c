@@ -1,5 +1,6 @@
 #include "cli/tr_cli.h"
 #include "host/tr_host.h"
+#include "tr_access_password.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
 #include "wol/tr_wol.h"
@@ -8,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -219,6 +221,72 @@ int tr_cli_cmd_direct(int argc, char **argv) {
     const char *token = tr_jv_str(tr_jv_get(parsed, "token"), "");
     print_direct_summary(enabled, port, token, false);
     tr_json_free(parsed);
+    return 0;
+}
+
+static bool read_password(const char *prompt, char *out, size_t cap) {
+    struct termios shown;
+    bool terminal = tcgetattr(STDIN_FILENO, &shown) == 0;
+    if (terminal) {
+        struct termios hidden = shown;
+        hidden.c_lflag &= ~(tcflag_t)ECHO;
+        fprintf(stderr, "%s: ", prompt);
+        tcsetattr(STDIN_FILENO, TCSAFLUSH, &hidden);
+    }
+    bool ok = fgets(out, (int)cap, stdin) != NULL;
+    if (terminal) {
+        tcsetattr(STDIN_FILENO, TCSAFLUSH, &shown);
+        fputc('\n', stderr);
+    }
+    if (ok) out[strcspn(out, "\r\n")] = '\0';
+    return ok;
+}
+
+int tr_cli_cmd_password(int argc, char **argv) {
+    bool off = argc == 1 && strcmp(argv[0], "off") == 0;
+    if (argc > 0 && !off) return tr_cli_fail("Usage: tailremote password [off]");
+    char password[512] = {0}, again[512] = {0};
+    if (!off) {
+        bool entered = read_password("New password (leave empty to remove it)", password, sizeof(password));
+        /* Only a person at the prompt removes it this way; a script with empty input must not. */
+        off = entered && !password[0] && isatty(STDIN_FILENO);
+        if (!off && !tr_access_password_valid(password)) return tr_cli_fail("Use at least 6 characters.");
+        if (!off && (!read_password("Confirm password", again, sizeof(again)) || strcmp(password, again) != 0)) {
+            return tr_cli_fail("The passwords don't match.");
+        }
+    }
+
+    tr_jb_t jb;
+    tr_jb_init(&jb, 128);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "password", password);
+    tr_jb_obj_end(&jb);
+    size_t jlen = 0;
+    char *payload = tr_jb_take(&jb, &jlen);
+    if (!payload) return tr_cli_fail("Out of memory.");
+    int http_status = 0;
+    char *resp = NULL;
+    size_t resp_len = 0;
+    tr_cli_http_err_t herr = tr_cli_local_http(tr_cli_host_port(), "POST", "/api/password", payload, 10000,
+                                               &http_status, &resp, &resp_len);
+    free(payload);
+    char problem[256] = {0};
+    if (herr == TR_CLI_HTTP_NOT_RUNNING) {
+        char record[TR_ACCESS_RECORD_CAP] = {0};
+        if ((!off && !tr_access_password_hash(password, record)) || !tr_access_password_save(record)) {
+            snprintf(problem, sizeof(problem), "Could not save the password.");
+        }
+    } else if (herr != TR_CLI_HTTP_OK) {
+        snprintf(problem, sizeof(problem), "Could not communicate with local TailRemote host.");
+    } else if (http_status != 200) {
+        if (!tr_cli_extract_error(resp, resp_len, problem, sizeof(problem)) || !problem[0]) {
+            snprintf(problem, sizeof(problem), "Could not save the password.");
+        }
+    }
+    free(resp);
+    if (problem[0]) return tr_cli_fail(problem);
+    printf("Connection password %s.%s\n", off ? "removed" : "set",
+           off || herr == TR_CLI_HTTP_NOT_RUNNING ? "" : " Connected viewers were disconnected.");
     return 0;
 }
 

@@ -33,4 +33,10 @@ void removeLocalKey(std::string_view expectedKey = {}, const std::wstring& pathO
 bool refreshLocalKeyAcl(const std::wstring& pathOverride = {}, bool onlyIfUserChanged = false);
 bool verifyLocalKeyAcl(const std::wstring& path, bool checkRead = true);
 
+// Password record for remote viewers, {} when none is set. A file that exists but cannot be read
+// returns text no password matches, so losing the file's content never opens the host.
+std::string readAccessPassword(const std::wstring& pathOverride = {});
+// An empty record removes the password.
+bool writeAccessPassword(std::string_view record, const std::wstring& pathOverride = {}, std::string* err = nullptr);
+
 } // namespace tv::settings

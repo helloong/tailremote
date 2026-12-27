@@ -22,6 +22,8 @@ const ALLOWED_CURSOR_SHAPES = new Set([
 ]);
 
 export function initSession({
+  video = $('screen'),
+  secondary = false,
   touchViewer,
   getHost,
   getDisplay,
@@ -32,13 +34,13 @@ export function initSession({
   onFirstFrame,
   onDisplayChange,
   onSessionReady,
+  onInputOpen,
   getInput,
   getTransfer,
   getOverlay,
   overlay,
 }) {
   const ov = () => overlay || getOverlay?.();
-  const video = $('screen');
   const stage = $('stage');
   const panel = $('panel');
   let current = null;
@@ -81,6 +83,8 @@ export function initSession({
   };
   const readSessionVideoDiag = (pc) => readInboundVideoDiag(pc, recordRtcStats);
 
+  const resetCursor = () => { if (!secondary) resetRemoteCursor(); };
+  const enableSound = (enabled) => { if (!secondary) $('sound').disabled = !enabled; };
   const clearConnectOverlay = () => clearTimeout(connectOverlayTimer);
   const setSuppressAutoReconnect = (value) => { suppressAutoReconnect = value; };
   const resetStartupRecovery = () => {
@@ -162,8 +166,10 @@ export function initSession({
       clearTimeout(pauseResumeTimer);
       pauseResumeTimer = null;
       pauseResumeAttempts = 0;
-      getInput().releaseAll();
-      getTransfer?.()?.resetSession?.();
+      if (!secondary) {
+        getInput().releaseAll();
+        getTransfer?.()?.resetSession?.();
+      }
     }
     session.pc.close();
     if (deleteRemote && id) {
@@ -184,15 +190,15 @@ export function initSession({
     clearTimeout(connectOverlayTimer);
     retire(current, { deleteRemote });
     current = null;
-    resetRemoteCursor();
+    resetCursor();
     video.srcObject = null;
-    $('sound').disabled = true;
+    enableSound(false);
   }
   const retireOnPageHide = () => {
     ++version;
     retire(current, { pageExit: true });
     current = null;
-    resetRemoteCursor();
+    resetCursor();
   };
 
   const tabId = Math.random().toString(36).slice(2);
@@ -250,9 +256,9 @@ export function initSession({
     retire(current);
     current = null;
     lastRtcStats = null;
-    resetRemoteCursor();
+    resetCursor();
     if (!hadPicture) video.srcObject = null;
-    $('sound').disabled = true;
+    enableSound(false);
     const host = getHost();
     const display = getDisplay();
     const prefs = getPrefs();
@@ -290,7 +296,7 @@ export function initSession({
       const session = {
         pc,
         isInputHealthy: () => !inputFailed && channel.readyState === 'open',
-        sendInput: inputSender(channel, mouseChannel),
+        sendInput: secondary ? null : inputSender(channel, mouseChannel),
         sendRaw: (text) => {
           if (channel.readyState !== 'open') return false;
           channel.send(text);
@@ -309,6 +315,7 @@ export function initSession({
         scheduleAutoReconnect(t('conn.lost'));
       };
       channel.onclose = channel.onerror = recoverInput;
+      channel.addEventListener('open', () => { if (current === session) onInputOpen?.(); }, { once: true });
       session.stopInputRecovery = () => { channel.onclose = channel.onerror = null; };
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);
@@ -321,6 +328,7 @@ export function initSession({
       channel.onmessage = async ({ data }) => {
         if (session !== current) return;
         if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+          if (secondary) return;
           const msg = decodeHostMessage(data);
           if (!msg || current !== session) return;
           if (msg.type === 'host-update-state') {
@@ -623,17 +631,17 @@ export function initSession({
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
       if (generation !== version) return;
       onSessionReady?.();
-      $('sound').disabled = false;
+      enableSound(true);
       ensureVideoPlaying();
     } catch (error) {
       if (generation !== version) return;
       retire(current);
       current = null;
-      resetRemoteCursor();
+      resetCursor();
       if (error.status === 401 || error.authRequired) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
-        ov()?.showAuth();
+        ov()?.showAuth(error);
       } else if (error.code === 'session-locked') {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
@@ -693,6 +701,7 @@ export function initSession({
     current?.onFirstFrame?.();
     current?.onPresentationPlaying?.();
     if (current?.isInputHealthy()) clearAutoReconnect(true);
+    if (secondary) return;
     const updatedVersion = ov()?.completedUpdateVersion ?? null;
     if (updatedVersion !== null) {
       getTransfer().showToast(t('update.completedToast', { version: updatedVersion }), 5000);

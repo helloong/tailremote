@@ -138,18 +138,24 @@ body.view-mode {
 #stage.desktopView::-webkit-scrollbar-track,
 #stage.desktopView::-webkit-scrollbar-corner { background: #18181b; }
 #desktopExtent { pointer-events: none; }
-#screen {
+#screens {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   pointer-events: none;
-  display: block;
 }
-#screen.kb-pan {
+#screens video {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#screens.kb-pan {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 #connection {

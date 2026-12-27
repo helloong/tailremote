@@ -414,6 +414,7 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
     }
     tr_panel_sync_peer_incoming_flags(st);
 
+    st->access_password = tr_jv_bool(tr_jv_get(root, "accessPassword"), false);
     const tr_jv_t *dn = tr_jv_get(root, "direct");
     if (tr_jv_is_obj(dn)) {
         st->direct_enabled = tr_jv_bool(tr_jv_get(dn, "enabled"), false);
@@ -618,6 +619,7 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
 
     if (src->host_running) {
         if (dst->host_port != src->host_port) { dst->host_port = src->host_port; changed = true; }
+        if (dst->access_password != src->access_password) { dst->access_password = src->access_password; changed = true; }
         if (dst->active_sessions != src->active_sessions) { dst->active_sessions = src->active_sessions; changed = true; }
         if (dst->direct_enabled != src->direct_enabled) { dst->direct_enabled = src->direct_enabled; changed = true; }
         if (dst->direct_port != src->direct_port) { dst->direct_port = src->direct_port; changed = true; }

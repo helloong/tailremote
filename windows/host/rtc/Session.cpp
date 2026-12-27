@@ -186,6 +186,11 @@ void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) 
         }
         return;
     }
+    if (msg == "pointer-desktop" || msg == "pointer-display") {
+        self->input_.release();
+        self->input_.setDesktopSpace(msg == "pointer-desktop");
+        return;
+    }
     if (msg == "sas") {
         const uint64_t now = GetTickCount64();
         uint64_t prev = self->lastSasReqMs_.load(std::memory_order_relaxed);

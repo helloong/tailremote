@@ -95,9 +95,14 @@ actor HostHTTPServer {
     private var directBoundPort: UInt16 = 0
     private var directGeneration: UInt64 = 0
     var authFailures: [String: [Date]] = [:]
+    /// Hash record, empty when viewers need no password.
+    var accessPassword: String
+    /// Value of a viewer's `tr_access` cookie and when it was last used.
+    var accessGrants: [String: Date] = [:]
+    var sessionGrants: [String: String] = [:]
 
     private let webRoot: URL
-    private let handler: Handler
+    let handler: Handler
     private let createUpload: UploadCreator
     private let downloadLookup: DownloadLookup
     private let appleTouchIconProvider: (@Sendable () -> Data?)?
@@ -158,8 +163,10 @@ actor HostHTTPServer {
             TailscaleProxyPeer.isTrustedLoopbackProxy(clientIP: $0, clientPort: $1, serverPort: $2)
         },
         localKey: String = LocalKeyStore.generateKey(),
-        localKeyURL: URL? = nil
+        localKeyURL: URL? = nil,
+        accessPassword: String = ""
     ) {
+        self.accessPassword = accessPassword
         self.pacer = pacer
         self.listener = TailHTTPServer(host: "127.0.0.1", port: port, pacer: pacer)
         self.webRoot = webRoot
@@ -348,6 +355,12 @@ actor HostHTTPServer {
 
         let clientIP = headers["x-forwarded-for"]?.split(separator: ",").last?
             .trimmingCharacters(in: .whitespaces)
+        if !local, request.path == "/api/auth", request.method == "POST" {
+            guard originMatches(headers["origin"], expected: origin) else {
+                return .error("Open this action from TailRemote.", status: 403)
+            }
+            return await handleTailnetAuth(request, clientIP: clientIP)
+        }
         return await response(to: request, local: local, direct: false, origin: origin, clientIP: clientIP, hostHeader: host)
     }
 
@@ -489,6 +502,8 @@ actor HostHTTPServer {
     }
 
     func response(to request: HTTPRequest, local: Bool, direct: Bool, origin: String, clientIP: String?, hostHeader: String?, inlineStatus: Bool = true) async -> HostResponse {
+        let granted = local || accessGranted(request)
+        if !granted && Self.needsPassword(request.path) { return Self.passwordRequired }
         if request.path == "/api/files/upload" && request.method == "POST" {
             guard originMatches(request.headers["origin"], expected: origin) else {
                 return .error("Open this action from TailRemote.", status: 403)
@@ -517,7 +532,8 @@ actor HostHTTPServer {
                     hostHeader: hostHeader,
                     query: request.query
                 )
-                return try await handler(input)
+                let response = try await handler(input)
+                return !local && request.path == "/api/offer" ? await finishOffer(response, for: request) : response
             } catch HTTPBodyError.payloadTooLarge {
                 return .error("Request body too large.", status: 413)
             } catch {
@@ -533,7 +549,7 @@ actor HostHTTPServer {
         }
         let url = webRoot.appendingPathComponent(resource.file)
         if let body = try? await HTTPFileIO.run({ try Data(contentsOf: url) }) {
-            if resource.file == "index.html", request.method == "GET", inlineStatus,
+            if resource.file == "index.html", request.method == "GET", inlineStatus, granted,
                let statusResp = try? await handler(HostRequest(
                    method: "GET",
                    path: "/api/status",

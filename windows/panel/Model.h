@@ -33,6 +33,7 @@ struct Snapshot {
     int displays = 0, connections = 0;
     bool reachable = false, login = false, remoteUnlock = false, writeFailed = false;
     bool directEnabled = false;
+    bool accessPassword = false;
     int directPort = 7444;
     std::wstring directError;
     std::vector<DirectAddress> directAddresses;
@@ -146,6 +147,7 @@ inline Snapshot fetch(std::optional<bool> setting) {
         if (!pid.empty()) s.controllingPeerIds.push_back(std::move(pid));
     });
     s.login = status.boolean("launchAtLogin", false);
+    s.accessPassword = status.boolean("accessPassword", false);
     s.remoteUnlock = status.boolean("remoteUnlock", s.remoteUnlock);
     if (auto d = status["direct"]; d.isObject()) {
         s.directEnabled = d.boolean("enabled", false);
@@ -175,11 +177,11 @@ inline bool postSettings(const std::string &payload) {
     auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 2000, 2000, 2000, 4000);
     return conn && static_cast<bool>(request(conn, L"/api/settings", payload));
 }
-inline std::optional<std::wstring> updateDirect(const std::string &payload) {
+inline std::optional<std::wstring> postHostChange(const wchar_t *path, const std::string &payload) {
     auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 2000, 2000, 2000, 4000);
     if (!conn) return L"Host unavailable";
     std::string err;
-    if (!request(conn, L"/api/direct", payload, &err))
+    if (!request(conn, path, payload, &err))
         return wide(err.empty() ? "host request failed" : err);
     return std::nullopt;
 }

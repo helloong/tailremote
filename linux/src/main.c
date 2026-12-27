@@ -75,6 +75,8 @@ static void print_help(void) {
         "  tailremote direct port <N>         Set Direct Network listener port\n"
         "  tailremote direct status           Show Direct Network status and share URLs\n"
         "  tailremote direct token            Print the Direct Network access token\n"
+        "  tailremote password                Set the password viewers enter to connect\n"
+        "  tailremote password off            Remove the connection password\n"
         "  tailremote update [--check]        Check for updates and install if available\n"
         "  tailremote wake <peer|mac> [--broadcast <ip>]\n"
         "                                     Send Wake-on-LAN packet to an offline peer or MAC\n"
@@ -691,6 +693,9 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "direct") == 0) {
         return tr_cli_cmd_direct(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "password") == 0) {
+        return tr_cli_cmd_password(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "update") == 0) {
         return tr_cli_cmd_update(argc - 2, argv + 2);

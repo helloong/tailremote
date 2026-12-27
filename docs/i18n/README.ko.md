@@ -58,6 +58,8 @@ https://tailremote.com/SKILL.md 를 읽고 이 컴퓨터에 TailRemote를 설치
 | **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.53 MB) · [포터블 .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 미러](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
 | **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0.33 MB) · [지원 매트릭스](../../linux/README.md) |
 
+> **이 포크**에는 위의 업스트림 다운로드에 없는 두 기능이 있습니다: 전체 모니터 동시 보기와 접속 비밀번호. 사용하려면 [호스트를 소스에서 빌드](../DEVELOPMENT.md)하세요.
+
 1. **호스트 설치** - macOS는 **TailRemote.app**을 `/Applications`로 옮긴 뒤 **화면 기록** 및 **손쉬운 사용** 권한을 허용하고, Windows는 단일 설치 파일을 실행합니다([windows/README.md](../../windows/README.md) 참고). Linux (Wayland)에서는 `.pkg.tar.zst` 또는 `.deb` 패키지를 설치한 뒤 `tailremote-host.service`를 활성화합니다(전체 지원 매트릭스는 [linux/README.md](../../linux/README.md) 참고).
 2. **HTTPS 인증서 활성화** - [Tailscale 관리 콘솔](https://login.tailscale.com/admin/dns)에서 HTTPS 인증서를 켜거나, 로컬 LAN·Headscale·NetBird·ZeroTier·자체 WireGuard 환경에서는 **LAN / VPN** 모드로 전환하세요.
 3. **연결** - 아무 브라우저에서 `https://<your-machine>.ts.net:7443`을 열거나 TailRemote 창의 QR 코드를 스캔하세요. TailRemote 뷰어 앱은 필요 없습니다(Tailscale 모드에서는 기기가 tailnet에 연결되어 있어야 하며 LAN / VPN 모드에서는 바로 열 수 있습니다).
@@ -121,6 +123,8 @@ https://tailremote.com/SKILL.md 를 읽고 이 컴퓨터에 TailRemote를 설치
 - **데스크톱과 터치 모두에 최적화** - macOS·Windows에서는 프레임 없는 독립 앱 창으로, Linux에서는 네이티브 Wayland Hub UI로 열리며, 모바일·태블릿에서는 부드러운 로컬 커서, 한 손으로 길게 눌러 드래그하는 플로팅 터치 컨트롤, OS 맞춤 보조키(`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), **`Maxxing`** / **`Data Saver`** 스트림 모드, 3영역 드래그 앤 드롭 파일 전송(**다운로드**, **바탕 화면**, **클립보드**)을 제공합니다.
 - **가상 디스플레이 및 원격 잠금 해제** - 헤드리스 Mac에서 네이티브 HiDPI Retina 가상 디스플레이를 생성하고, Windows에서는 SHA-256 검증이 포함된 오픈소스 VDD를 원클릭 설치하며, Linux에서는 네이티브 가상 디스플레이(Hyprland, Sway, GNOME, KDE Plasma 6)를 지원합니다. 잠금 화면(Ctrl+Alt+Del), UAC 프롬프트, 작업 관리자 같은 관리자 권한 앱 제어는 로컬 전용 초소형 `SMAppService` LaunchDaemon / Windows 서비스로 안전하게 처리합니다.
 - **실전 엣지 케이스 대응** - 클라우드 중계 없는 P2P 양방향 클립보드 및 스트리밍 드래그 앤 드롭 파일 전송, 혼합 DPI·다중 모니터 정밀 좌표 매핑, 한·중·일 IME 및 크로스 OS 키맵/보조키 지원, 구형·GPU 없는 호스트용 자동 소프트웨어 H.264 폴백, 손실이 큰 Wi-Fi 및 셀룰러 환경에서의 TWCC 혼잡 제어와 자동 재연결을 지원합니다.
+- **전체 모니터 동시 보기** - 멀티 모니터 호스트에서는 디스플레이 전환 버튼에 `1+2`가 추가되어 모든 모니터를 호스트의 배치 그대로 한 화면에 보여줍니다. 마우스, 터치, 키보드가 모든 모니터에서 동작합니다(macOS, Windows, Linux는 Hyprland / Sway).
+- **접속 비밀번호(선택)** - 호스트에 비밀번호를 설정하면 Tailscale 접근 권한이나 LAN 접속 코드와 별도로, 모든 뷰어가 비밀번호를 입력해야 화면을 볼 수 있습니다. macOS / Windows는 앱 창의 **접속 비밀번호**, Linux는 `tailremote password`로 설정합니다([SECURITY.md](../../SECURITY.md) 참고).
 
 <br />
 
@@ -132,6 +136,7 @@ macOS, Windows, Linux 모두 사람과 AI 에이전트가 바로 읽을 수 있�
 tailremote start                                           # 호스트를 조용히 시작하고 URL 출력 (Linux: tailremote up)
 tailremote status                                          # URL, 디스플레이, 권한, 세션 및 온라인 피어 조회
 tailremote wake <peer|mac>                                 # LAN 또는 Tailnet 릴레이로 절전 중인 피어 깨우기 (macOS / Windows)
+tailremote password                                        # 접속 비밀번호 설정 또는 해제 (Linux, macOS / Windows는 앱 창)
 tailremote display add --width 1920 --height 1080 --hidpi  # 2x HiDPI 가상 디스플레이 생성 (macOS)
 tailremote stop                                            # 호스트 중지 (Linux: systemctl --user stop tailremote-host.service)
 ```

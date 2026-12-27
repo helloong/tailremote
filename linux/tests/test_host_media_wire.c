@@ -151,6 +151,11 @@ void tr_input_text(tr_input_t *in, const char *utf8_text) {
 }
 
 void tr_input_release_all(tr_input_t *in) { (void)in; }
+static char g_output[64];
+void tr_input_set_output(tr_input_t *in, const char *display_id) {
+    (void)in;
+    snprintf(g_output, sizeof(g_output), "%s", display_id ? display_id : "(desktop)");
+}
 void tr_input_set_portal_session(tr_input_t *in, struct tr_portal_session *portal) { (void)in; (void)portal; }
 void tr_input_destroy(tr_input_t *in) { (void)in; }
 
@@ -353,6 +358,15 @@ int main(void) {
     tr_host_media_on_datachannel_message(&s, (const uint8_t *)"request-keyframe", 16);
     CHECK(atomic_load(&s.force_idr) == true);
     CHECK(g_rec.settle_calls == 1);
+
+    snprintf(s.display_id, sizeof(s.display_id), "DP-1");
+    tr_host_media_on_datachannel_message(&s, (const uint8_t *)"pointer-desktop", 15);
+    CHECK(strcmp(g_output, "(desktop)") == 0 && s.stylus.span_desktop);
+    snprintf(s.display_id, sizeof(s.display_id), "DP-2");
+    tr_host_bind_pointer(&s);
+    CHECK(strcmp(g_output, "(desktop)") == 0 && s.stylus.span_desktop);
+    tr_host_media_on_datachannel_message(&s, (const uint8_t *)"pointer-display", 15);
+    CHECK(strcmp(g_output, "DP-2") == 0 && !s.stylus.span_desktop);
 
     reset_rec();
     s.rtc = tr_host_create_rtc(&s);

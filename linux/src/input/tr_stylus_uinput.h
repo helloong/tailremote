@@ -49,6 +49,7 @@ typedef struct {
     bool has_seq;
     uint32_t last_seq;
     char display_id[64];
+    bool span_desktop;
     bool geom_valid;
     bool geom_identity;
     uint64_t geom_updated_ns;
@@ -68,6 +69,7 @@ bool tr_stylus_decode(const uint8_t *data, size_t len, tr_stylus_frame_t *out);
 void tr_stylus_uinput_init(tr_stylus_uinput_t *st);
 void tr_stylus_uinput_init_with_fd(tr_stylus_uinput_t *st, int fd);
 void tr_stylus_uinput_set_timeout_ns(tr_stylus_uinput_t *st, uint64_t timeout_ns);
+/* NULL maps the pen across the whole layout; an empty id means the primary display. */
 void tr_stylus_uinput_set_display(tr_stylus_uinput_t *st, const char *display_id);
 void tr_stylus_uinput_open(tr_stylus_uinput_t *st);
 void tr_stylus_uinput_handle(tr_stylus_uinput_t *st, const uint8_t *data, size_t len,

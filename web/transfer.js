@@ -96,7 +96,7 @@ async function collectDroppedItems(entries, fallbackFiles) {
   return { items, topLevelNames };
 }
 
-export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostName, restoreStageFocus }) {
+export function installTransfer({ stage, zoom, getCurrent, locate, getHostName, restoreStageFocus }) {
   let toastTimer = null;
   let toastHideTimer = null;
   let stageInteractionSeq = 0;
@@ -395,8 +395,8 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
 
   async function runDropProbe(clientX, clientY) {
     if (dragDepth === 0 || hoveringDock || probeInFlight) return;
-    const norm = clientToNormalized(clientX, clientY);
-    if (!norm) {
+    const point = clientToNormalized(clientX, clientY);
+    if (!point) {
       probedTarget = null;
       hideCursorBadge();
       return;
@@ -407,7 +407,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     probeInFlight = true;
     const controller = new AbortController();
     probeAbort = controller;
-    const displayId = getDisplay?.()?.id || '';
+    const { displayId, norm } = locate(point);
     try {
       const target = await fetchDropTarget(norm, displayId, controller.signal);
       if (!target || dragDepth === 0 || controller.signal.aborted) return;
@@ -547,8 +547,8 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     const dropY = e.clientY;
     const dropInteractionSeq = stageInteractionSeq;
     const dropSessionKey = clipboard.activeSessionKey();
-    const dropNorm = zone ? null : clientToNormalized(dropX, dropY);
-    const displayId = getDisplay?.()?.id || '';
+    const dropPoint = zone ? null : clientToNormalized(dropX, dropY);
+    const { displayId, norm: dropNorm } = dropPoint ? locate(dropPoint) : { displayId: '', norm: null };
     const cachedTarget = zone ? null : probedTarget;
     const wasProbeInFlight = probeInFlight;
     clearDragVisuals();

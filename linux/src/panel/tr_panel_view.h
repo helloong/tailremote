@@ -227,6 +227,7 @@ typedef enum {
     TR_HIT_DIRECT_QR,
     TR_HIT_FOOTER_VERSION,
     TR_HIT_FOOTER_UPDATE,
+    TR_HIT_PASSWORD,
     TR_HIT_LAUNCH_LOGIN,
     TR_HIT_PEER_ACTION, /* peer_index >= 0 */
     TR_HIT_PEER_NAME,   /* peer_index >= 0 */
@@ -276,6 +277,8 @@ typedef struct {
 
     tr_rect_t footer;
     tr_rect_t footer_version;
+    tr_rect_t password_hit;
+    tr_rect_t password_box;
     tr_rect_t launch_login_hit;
     tr_rect_t launch_login_box;
 

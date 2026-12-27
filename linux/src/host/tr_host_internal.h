@@ -11,6 +11,7 @@
 #include "tailhttp/tailhttp.h"
 #include "tr_input.h"
 #include "input/tr_stylus_uinput.h"
+#include "tr_access_password.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "tr_tailscale.h"
@@ -25,6 +26,7 @@
 #define TR_MAX_SESSIONS              8
 #define TR_MAX_DISPLAYS              16
 #define TR_MAX_AUTH_TRACK            64
+#define TR_MAX_ACCESS_GRANTS         64
 
 typedef struct {
     bool active;
@@ -41,6 +43,11 @@ typedef struct {
     uint64_t window_start_ms;
 } auth_fail_entry_t;
 
+typedef struct {
+    char id[TR_ACCESS_GRANT_CAP]; /* Value of the viewer's tr_access cookie. */
+    uint64_t last_used_ms;
+} access_grant_t;
+
 typedef struct tr_session {
     struct tr_focus_worker *focus;
     bool in_use;
@@ -51,9 +58,11 @@ typedef struct tr_session {
     char host_ips[8][64];
     size_t host_ip_count;
     bool direct;
+    char access_grant[TR_ACCESS_GRANT_CAP];
     int fps;
     uint32_t max_bitrate_bps;
     bool show_cursor;
+    atomic_bool pointer_desktop; /* Pointer and pen coordinates span every output. */
     bool clipboard_ready;
     uint64_t clipboard_revision;
     bool cursor_shape_sent;
@@ -159,6 +168,8 @@ struct tr_host {
     pending_offer_t pending_offers_list[TR_MAX_SESSIONS];
     tr_session_t *sessions[TR_MAX_SESSIONS];
     auth_fail_entry_t auth_fails[TR_MAX_AUTH_TRACK];
+    char access_password[TR_ACCESS_RECORD_CAP]; /* Hash record, empty when viewers need no password. */
+    access_grant_t access_grants[TR_MAX_ACCESS_GRANTS];
     char last_session_error[256];
 
     pthread_t reaper_thread;
@@ -189,9 +200,15 @@ void tr_host_reap_stale_sessions(tr_host_t *host);
 void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req,
                            char *out, size_t cap);
 bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req);
+/* Caller holds host->mu. Requests from the host itself (tr_host_is_local_request) need no password. */
+bool tr_host_access_granted_locked(tr_host_t *host, const tailhttp_req_t *req);
+void tr_host_touch_grant_locked(tr_host_t *host, const char *id);
+void tr_host_send_password_required(tailhttp_conn_t *conn);
 tailhttp_server_t *tr_host_start_direct_listener(tr_host_t *host, uint16_t port);
 void tr_host_sync_direct_mdns(tr_host_t *host);
 int tr_host_start_http(tr_host_t *host);
+
+void tr_host_bind_pointer(tr_session_t *s);
 
 /* tr_host_status.c */
 void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d, bool hdr, tr_capture_backend_t backend);

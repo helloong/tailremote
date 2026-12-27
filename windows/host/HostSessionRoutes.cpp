@@ -205,6 +205,8 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         int rejectStatus = 0;
         const char* rejectMsg = nullptr;
+        bool passwordChanged = false;
+        const bool hostLocal = !isDirect && local(r);
         {
             std::lock_guard lock(mutex);
             if (survivingSessions() >= 8) {
@@ -213,10 +215,16 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             } else if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
                 rejectStatus = 401;
                 rejectMsg = "Authentication required.";
+            } else if (!hostLocal && !accessGrantedLocked(state, r)) {
+                passwordChanged = true;
             } else {
-                sessions.emplace(key, Active{owner, clientId, hostIPs, isDirect, session});
+                sessions.emplace(key, Active{owner, clientId, hostIPs, isDirect, session, accessGrantOf(r)});
                 idleSince.reset();
             }
+        }
+        if (passwordChanged) {
+            session.reset();
+            return replyPasswordRequired(res);
         }
         if (rejectStatus != 0) {
             session.reset();

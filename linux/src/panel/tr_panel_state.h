@@ -57,6 +57,7 @@ typedef struct {
     int active_sessions;
     int display_count;
     bool launch_at_login;
+    bool access_password;
     bool server_decorations;
     int shadow_pad;
 

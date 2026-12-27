@@ -71,7 +71,7 @@ extension HostController {
             "stylus": true,
             "launchAtLogin": system.launchAtLogin,
             "connections": media.sessionCount, "sessions": sessions,
-            "displays": displays.list(),
+            "displays": displays.list(), "desktop": PlatformDisplays.dictionary(PlatformInputSession.desktopBounds()),
             "codecs": media.supportedCodecs, "localSettings": req.local,
             "update": AppUpdater.shared.remoteStatusPayload(),
             "direct": directStatusPayload(includeToken: req.local),
@@ -80,6 +80,7 @@ extension HostController {
         if let deviceId = Self.localDeviceID {
             status["deviceId"] = deviceId
         }
+        if req.local { status["accessPassword"] = accessPasswordSet }
         if !req.direct {
             let wakeable = wakeablePeersPayload(localLANs: localLANs)
             if !wakeable.isEmpty { status["wakeablePeers"] = wakeable }

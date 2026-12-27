@@ -1,3 +1,4 @@
+#include "tr_access_password.h"
 #include "tr_settings.h"
 #include "tailhttp/tailhttp.h"
 
@@ -109,7 +110,57 @@ static void test_local_key_persistence_and_guards(void) {
     unsetenv("TAILREMOTE_SETTINGS_PATH");
 }
 
+static void test_access_password(void) {
+    assert(!tr_access_password_valid("12345"));
+    assert(tr_access_password_valid("123456"));
+    /* Counted in characters, not bytes. */
+    assert(!tr_access_password_valid("\xEB\xB9\x84\xEB\xB0\x80"));
+    char too_long[258];
+    memset(too_long, 'a', 257);
+    too_long[257] = '\0';
+    assert(!tr_access_password_valid(too_long));
+
+    char record[TR_ACCESS_RECORD_CAP], other[TR_ACCESS_RECORD_CAP];
+    assert(tr_access_password_hash("correct horse", record));
+    assert(tr_access_password_hash("correct horse", other));
+    assert(strcmp(record, other) != 0);
+    assert(tr_access_password_matches("correct horse", record));
+    assert(!tr_access_password_matches("correct horsf", record));
+    assert(!tr_access_password_matches("", record));
+    assert(!tr_access_password_matches("correct horse", "unreadable"));
+    /* Computed with Python hashlib, so the three hosts keep one format. */
+    assert(tr_access_password_matches("tailremote", "pbkdf2-sha256-600000:"
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:cc0ae7097450dacde68f88e8d40424bda154cc99f22606b0f2e25d859967eeb2"));
+
+    char dir[] = "/tmp/tr-access-XXXXXX";
+    assert(mkdtemp(dir));
+    char settings[PATH_MAX], key[PATH_MAX], got[TR_ACCESS_RECORD_CAP];
+    snprintf(settings, sizeof(settings), "%s/settings.json", dir);
+    snprintf(key, sizeof(key), "%s/access.key", dir);
+    assert(setenv("TAILREMOTE_SETTINGS_PATH", settings, 1) == 0);
+    tr_access_password_load(got);
+    assert(!got[0]);
+    assert(tr_access_password_save(record));
+    struct stat st;
+    assert(lstat(key, &st) == 0 && (st.st_mode & 0777) == 0600);
+    tr_access_password_load(got);
+    assert(strcmp(got, record) == 0);
+    /* Damaged or unreadable: still locked, never open. */
+    assert(truncate(key, 0) == 0);
+    tr_access_password_load(got);
+    assert(got[0] && !tr_access_password_matches("correct horse", got));
+    assert(unlink(key) == 0 && symlink("/etc/hostname", key) == 0);
+    tr_access_password_load(got);
+    assert(got[0]);
+    assert(tr_access_password_save(""));
+    assert(lstat(key, &st) != 0);
+    assert(tr_access_password_save(""));
+    (void)rmdir(dir);
+    unsetenv("TAILREMOTE_SETTINGS_PATH");
+}
+
 int main(void) {
+    test_access_password();
     test_local_key_validation();
     test_local_key_persistence_and_guards();
     printf("test_local_auth: PASS\n");

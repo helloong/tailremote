@@ -123,8 +123,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return (entry.url, entry.name)
                 }
             },
-            localKeyURL: localKeyURL
+            localKeyURL: localKeyURL,
+            accessPassword: AccessPassword.load()
         )
+        host.onAccessPasswordChanged = { [server] record in
+            await server?.setAccessPassword(record)
+        }
+        Task { [host, server] in
+            while let server {
+                try? await Task.sleep(for: .seconds(20))
+                await server.refreshGrants(openSessions: host.media.sessionIDs)
+            }
+        }
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
             Task {

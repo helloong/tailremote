@@ -1,3 +1,4 @@
+import { displayChoices } from './all-displays.js';
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
@@ -8,6 +9,7 @@ export { formatNetworkPath };
 const $ = (id) => document.getElementById(id);
 
 function formatDisplayMeta(d) {
+  if (!d.pixelWidth) return `${d.width} × ${d.height}`;
   const scaleText = Number((d.pixelWidth / d.width).toFixed(2)) + '×';
   return `${d.width} × ${d.height} · ${scaleText}`;
 }
@@ -39,6 +41,7 @@ export function installPanels({
   getHost,
   setHost,
   getDisplay,
+  getActiveId,
   setDisplay,
   getPrefs,
   getSwapCtrlCmd,
@@ -61,6 +64,7 @@ export function installPanels({
   scheduleHide,
   clearHideTimer,
   onHostUpdate,
+  onStreamSettingsChange,
   showToast,
   restoreStageFocus,
 }) {
@@ -207,9 +211,9 @@ export function installPanels({
 
     const renderDisplayList = (hostData) => {
       const nodes = [];
-      const activeDisplay = getDisplay();
-      for (const d of hostData.displays || []) {
-        const isCurrent = d.id === activeDisplay?.id;
+      const activeId = getActiveId();
+      for (const d of displayChoices(hostData)) {
+        const isCurrent = d.id === activeId;
         const row = el('div', null, 'displayRow' + (isCurrent ? ' active' : ''));
         const main = el('button', null, 'displayRowMain');
         main.type = 'button';
@@ -222,7 +226,7 @@ export function installPanels({
         );
         main.append(info);
         main.onclick = () => {
-          if (d.id === getDisplay()?.id) return;
+          if (d.id === getActiveId()) return;
           closePanel();
           selectDisplay(d, true);
         };
@@ -315,6 +319,7 @@ export function installPanels({
     renderDisplayList(hostSnapshot);
 
     const showModes =
+      getActiveId() === getDisplay()?.id &&
       hostSnapshot.displayModes !== false &&
       (hostSnapshot.platform !== 'linux' || Boolean(getDisplay()?.isVirtual));
     let modeHost = null;
@@ -483,6 +488,7 @@ export function installPanels({
       session.offerMaxSize = nextMaxSize;
       session.fps = mode.fps;
     });
+    onStreamSettingsChange();
   }
 
   $('qualityButton').onclick = () => {
@@ -583,7 +589,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       }
     };
   });
-  const showAuth = (invalid = false) => {
+  const showCode = (invalid = false) => {
     showConnection(t('conn.authPlaceholder'));
     authForm.reset();
     legacyToken = '';
@@ -597,7 +603,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   };
   onLanguageChange(() => {
     if (!authForm.hidden) $('connectionTitle').textContent = t('conn.authPlaceholder');
-    if (!$('unlockForm').hidden) $('connectionTitle').textContent = t('unlock.title');
+    if (!$('unlockForm').hidden) $('connectionTitle').textContent = t(unlockTitle);
   });
   authForm.onsubmit = async (event) => {
     event.preventDefault();
@@ -612,7 +618,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       showConnection(t('conn.connecting'));
       await load();
     } catch {
-      showAuth(true);
+      showCode(true);
     } finally {
       authPending = false;
       authReady();
@@ -621,15 +627,29 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
 
   const unlockForm = $('unlockForm');
   const unlockInput = $('unlockInput');
-  const showLocked = (canUnlock = getHost()?.canUnlock) => {
-    if (!canUnlock) { showConnection(t('conn.sessionLocked'), true); return; }
-    showConnection(t('unlock.title'));
+  let unlockRoute = '/api/unlock';
+  let unlockTitle = 'unlock.title';
+  const showPassword = (route, title, submit) => {
+    unlockRoute = route;
+    unlockTitle = title;
+    $('unlockSubmit').dataset.i18n = submit;
+    $('unlockSubmit').textContent = t(submit);
+    showConnection(t(title));
+    unlockInput.value = '';
     unlockForm.classList.remove('invalid');
     unlockInput.removeAttribute('aria-invalid');
     $('unlockError').hidden = true;
     $('unlockSubmit').disabled = false;
     unlockForm.hidden = false;
     setTimeout(() => unlockInput.focus(), 0);
+  };
+  const showLocked = (canUnlock = getHost()?.canUnlock) => {
+    if (canUnlock) showPassword('/api/unlock', 'unlock.title', 'unlock.submit');
+    else showConnection(t('conn.sessionLocked'), true);
+  };
+  const showAuth = (error) => {
+    if (error?.passwordRequired) showPassword('/api/auth', 'unlock.password', 'conn.connect');
+    else showCode();
   };
   unlockInput.oninput = () => {
     unlockForm.classList.remove('invalid');
@@ -645,17 +665,17 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     $('unlockSubmit').disabled = true;
     $('unlockError').hidden = true;
     try {
-      await api('/api/unlock', 'POST', { password });
+      await api(unlockRoute, 'POST', { password });
       showConnection(t('conn.connecting'));
       await load();
     } catch (error) {
-      if (error.authRequired) showAuth(true);
+      if (error.authRequired && !error.passwordRequired) showCode(true);
       else {
         unlockForm.classList.remove('invalid');
         void unlockForm.offsetWidth;
         unlockForm.classList.add('invalid');
         unlockInput.setAttribute('aria-invalid', 'true');
-        const showMsg = error.status === 429 || error.code === 'unlock-rate-limited';
+        const showMsg = error.passwordRequired || error.status === 429 || error.code === 'unlock-rate-limited';
         $('unlockError').textContent = showMsg ? error.message : '';
         $('unlockError').hidden = !showMsg;
         unlockInput.focus();

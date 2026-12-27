@@ -13,9 +13,12 @@ final class PlatformDisplaysTests: XCTestCase {
         XCTAssertEqual(displays.resolve("main"), mainID)
         XCTAssertEqual(rows.first?["primary"] as? Bool, true)
 
+        let desktop = PlatformInputSession.desktopBounds()
         for row in rows {
             let id = try XCTUnwrap(row["id"] as? String)
             XCTAssertFalse(id.isEmpty)
+            let bounds = try XCTUnwrap(row["bounds"] as? [String: Int])
+            XCTAssertTrue(desktop.contains(CGRect(x: bounds["x"]!, y: bounds["y"]!, width: bounds["width"]!, height: bounds["height"]!)))
             let name = try XCTUnwrap(row["name"] as? String)
             XCTAssertFalse(name.isEmpty)
             XCTAssertGreaterThan(row["width"] as? Int ?? 0, 0)

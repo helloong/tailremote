@@ -6,13 +6,19 @@ TailRemote is designed around peer-to-peer, end-to-end encrypted remote access:
 
 - **Tailscale mode (default)**: All signaling and media run directly over your private Tailscale WireGuard tailnet via Tailscale Serve HTTPS (`7443`) and WebRTC DTLS/SRTP, with no third-party relay servers and no TailRemote account.
 - **Direct Mode (LAN / VPN)**: Serves the web UI, authentication, and signaling over plain HTTP (no built-in TLS) using a host-generated access token, per-IP rate limiting, and `HttpOnly`/`SameSite` session cookies, with WebRTC DTLS/SRTP for media and data. Because HTTP authentication and WebRTC signaling are unencrypted, an active or passive attacker on an untrusted LAN can intercept the access token or session cookie, or perform a man-in-the-middle attack on signaling SDP (including DTLS fingerprints). Use Direct Mode only on a trusted private LAN or inside an encrypted VPN/mesh tunnel, and never expose the Direct Mode port to the public internet or untrusted networks.
+- **Connection password (optional)**: When one is set on the host, every viewer has to enter it before the host returns its status, its page data, a video offer, files, or the clipboard. This applies in both modes. In Direct Mode it comes after the access token, so a device without the token cannot try passwords.
+  - The host stores only a salted PBKDF2-HMAC-SHA256 record (600,000 rounds) in `access.key`, a private file next to `settings.json`. If that file is damaged, viewers stay locked out until the password is set again on the host.
+  - Five wrong tries from one address within a minute are refused until the minute is over. A correct password gives the browser an `HttpOnly` session cookie, which ends when the browser closes, the host restarts, the password changes, or the viewer has been disconnected for 10 minutes. Changing the password disconnects every viewer.
+  - Four routes stay open without it, because hosts call them on each other: device discovery (`/api/device`), ending your own sessions (`/api/control-state`), the wake relay (`/api/wake`), and sign-in itself (`/api/auth`). Tailscale or the Direct Mode token still protects them.
+  - The password can be set or removed only on the host itself, so that is also how to recover from a forgotten one.
+  - Direct Mode sends it over plain HTTP like the access token, so it does not make an untrusted LAN safe.
 - **Privileged input (Remote Unlock)**: On macOS, uses a minimal local-only `SMAppService` LaunchDaemon that accepts input only from the authenticated local host process for the active console user. On Windows, runs via a `LocalSystem` Windows Service that launches the host in the active console session for Session 0, lock-screen capture, and SAS (`Ctrl+Alt+Del`) access, and requires a protected admin-only installation directory (such as the standard installer).
 
 ## Explicitly Out of Scope
 
 The following are intentional design boundaries and are not treated as security vulnerabilities:
 
-- **Tailnet peer trust**: In Tailscale mode, access control is delegated to Tailscale ACLs and node sharing. TailRemote is designed for unattended access and intentionally does not add per-session approval prompts or secondary account matching on top of Tailscale.
+- **Tailnet peer trust**: In Tailscale mode, access control is delegated to Tailscale ACLs and node sharing. TailRemote is designed for unattended access and intentionally does not add per-session approval prompts or secondary account matching on top of Tailscale. If tailnet access alone is not enough for a host, set a connection password on it.
 - **Direct Mode transport and short codes**: Direct Mode is for trusted LAN/VPN networks only (plain HTTP signaling with a 6-character code and per-source exponential backoff).
 - **Authorized viewer actions**: Once a viewer is authorized to control the remote desktop, normal desktop actions (such as file uploads, clipboard sync, or triggering an official signed host update) are expected behavior, not privilege escalation.
 - **Personal file transfers**: Files transferred between your own devices intentionally omit forced Mark-of-the-Web or quarantine attributes.

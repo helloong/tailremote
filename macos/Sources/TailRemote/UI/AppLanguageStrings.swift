@@ -115,6 +115,14 @@ extension AppLanguage {
     time.minAgo
     time.hourAgo
     time.dayAgo
+    password.title
+    password.help
+    password.new
+    password.confirm
+    password.hint
+    password.mismatch
+    password.remove
+    password.cancel
     """
 
     private static let rawTables: [(String, String)] = [
@@ -192,6 +200,14 @@ extension AppLanguage {
         {n}m ago
         {n}h ago
         {n}d ago
+        Connection password
+        Ask for this password when a device connects
+        New password
+        Confirm password
+        At least 6 characters. Saving disconnects connected devices.
+        The passwords don't match.
+        Remove
+        Cancel
         """),
         ("zh-Hans", """
         TailRemote · 仅本地
@@ -267,6 +283,14 @@ extension AppLanguage {
         {n} 分钟前
         {n} 小时前
         {n} 天前
+        连接密码
+        设备连接时需要输入此密码
+        新密码
+        确认密码
+        至少 6 个字符。保存后会断开已连接的设备。
+        两次输入的密码不一致。
+        移除
+        取消
         """),
         ("zh-Hant", """
         TailRemote · 僅本機
@@ -342,6 +366,14 @@ extension AppLanguage {
         {n} 分鐘前
         {n} 小時前
         {n} 天前
+        連線密碼
+        裝置連線時需要輸入此密碼
+        新密碼
+        確認密碼
+        至少 6 個字元。儲存後會中斷已連線的裝置。
+        兩次輸入的密碼不一致。
+        移除
+        取消
         """),
         ("ja", """
         TailRemote · ローカル
@@ -417,6 +449,14 @@ extension AppLanguage {
         {n}分前
         {n}時間前
         {n}日前
+        接続パスワード
+        デバイスの接続時にこのパスワードを要求します
+        新しいパスワード
+        パスワードの確認
+        6 文字以上。保存すると接続中のデバイスは切断されます。
+        パスワードが一致しません。
+        削除
+        キャンセル
         """),
         ("ko", """
         TailRemote · 로컬
@@ -492,6 +532,14 @@ extension AppLanguage {
         {n}분 전
         {n}시간 전
         {n}일 전
+        접속 비밀번호
+        기기가 접속할 때 이 비밀번호를 묻습니다
+        새 비밀번호
+        비밀번호 확인
+        6자 이상 입력하세요. 저장하면 연결된 기기의 접속이 끊깁니다.
+        비밀번호가 서로 다릅니다.
+        해제
+        취소
         """),
         ("de", """
         TailRemote · Lokal
@@ -567,6 +615,14 @@ extension AppLanguage {
         vor {n} Min.
         vor {n} Std.
         vor {n} T.
+        Verbindungspasswort
+        Dieses Passwort beim Verbinden eines Geräts abfragen
+        Neues Passwort
+        Passwort bestätigen
+        Mindestens 6 Zeichen. Beim Speichern werden verbundene Geräte getrennt.
+        Die Passwörter stimmen nicht überein.
+        Entfernen
+        Abbrechen
         """),
         ("fr", """
         TailRemote · Local
@@ -642,6 +698,14 @@ extension AppLanguage {
         il y a {n} min
         il y a {n} h
         il y a {n} j
+        Mot de passe de connexion
+        Demander ce mot de passe lorsqu’un appareil se connecte
+        Nouveau mot de passe
+        Confirmer le mot de passe
+        Au moins 6 caractères. L’enregistrement déconnecte les appareils connectés.
+        Les mots de passe ne correspondent pas.
+        Supprimer
+        Annuler
         """),
         ("es", """
         TailRemote · Local
@@ -717,6 +781,14 @@ extension AppLanguage {
         hace {n} min
         hace {n} h
         hace {n} d
+        Contraseña de conexión
+        Pedir esta contraseña cuando se conecte un dispositivo
+        Nueva contraseña
+        Confirmar contraseña
+        Al menos 6 caracteres. Al guardar se desconectan los dispositivos conectados.
+        Las contraseñas no coinciden.
+        Quitar
+        Cancelar
         """),
         ("pt", """
         TailRemote · Local
@@ -792,6 +864,14 @@ extension AppLanguage {
         há {n} min
         há {n} h
         há {n} d
+        Senha de conexão
+        Pedir esta senha quando um dispositivo se conectar
+        Nova senha
+        Confirmar senha
+        Pelo menos 6 caracteres. Ao salvar, os dispositivos conectados são desconectados.
+        As senhas não coincidem.
+        Remover
+        Cancelar
         """),
     ]
 }

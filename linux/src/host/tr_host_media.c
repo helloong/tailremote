@@ -293,6 +293,13 @@ static void on_rtc_datachannel_open(void *userdata, const char *label) {
     tr_host_media_on_datachannel_open((tr_session_t *)userdata, label);
 }
 
+/* Pins pointer and pen to the session's output, or to the whole layout when unpinned. */
+void tr_host_bind_pointer(tr_session_t *s) {
+    const char *output = s->pointer_desktop ? NULL : s->display_id;
+    tr_stylus_uinput_set_display(&s->stylus, output);
+    if (s->input) tr_input_set_output(s->input, output);
+}
+
 void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, size_t len) {
     if (!s || !data || len == 0) return;
 
@@ -392,6 +399,15 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
         return;
     }
     if (len == 11 && memcmp(data, "video-ready", 11) == 0) {
+        return;
+    }
+    if (len == 15 && (memcmp(data, "pointer-desktop", 15) == 0 || memcmp(data, "pointer-display", 15) == 0)) {
+        tr_stylus_uinput_release(&s->stylus, in);
+        if (in) tr_input_release_all(in);
+        pthread_mutex_lock(&s->media_mu);
+        s->pointer_desktop = memcmp(data, "pointer-desktop", 15) == 0;
+        tr_host_bind_pointer(s);
+        pthread_mutex_unlock(&s->media_mu);
         return;
     }
 }

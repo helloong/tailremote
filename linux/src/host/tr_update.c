@@ -527,13 +527,7 @@ bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char
     return true;
 }
 
-bool tr_update_launch_terminal_for_platform(const char *latest_version, const char *pkg_url,
-                                            const char *sha256, const char *platform_key) {
-    char cmd[1024];
-    if (!tr_update_format_command_for_platform(latest_version, pkg_url, sha256, platform_key,
-                                               cmd, sizeof(cmd))) {
-        return false;
-    }
+bool tr_update_run_in_terminal(const char *cmd) {
     char script[1152];
     int sn = snprintf(script, sizeof(script),
                       "%s || { echo ''; read -rp 'Press Enter to close...'; }",
@@ -563,6 +557,14 @@ bool tr_update_launch_terminal_for_platform(const char *latest_version, const ch
         }
     }
     return false;
+}
+
+bool tr_update_launch_terminal_for_platform(const char *latest_version, const char *pkg_url,
+                                            const char *sha256, const char *platform_key) {
+    char cmd[1024];
+    return tr_update_format_command_for_platform(latest_version, pkg_url, sha256, platform_key,
+                                                 cmd, sizeof(cmd)) &&
+           tr_update_run_in_terminal(cmd);
 }
 
 bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,

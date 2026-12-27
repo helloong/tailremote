@@ -128,6 +128,7 @@ set(TR_LINUX_SOURCES
   src/util/tr_diag.c
   src/util/tr_hypr.c
   src/tr_settings.c
+  src/tr_access_password.c
   src/tr_tailscale.c
   src/transfer/tr_transfer.c
   src/transfer/tr_transfer_clipboard.c
@@ -272,6 +273,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  find_package(OpenSSL 3.0 REQUIRED)
   add_executable(test_media_clock ../tests/media/media_clock_contract.c)
   target_include_directories(test_media_clock PRIVATE "${TR_SHARED_DIR}")
   target_compile_options(test_media_clock PRIVATE -Wall -Wextra -Werror)
@@ -357,6 +359,7 @@ if(BUILD_TESTING)
 
   add_executable(test_local_auth
     tests/test_local_auth.c
+    src/tr_access_password.c
     src/tr_settings.c
     src/tr_json.c
     src/tailhttp/tailhttp_request.c
@@ -370,11 +373,13 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
+  target_link_libraries(test_local_auth PRIVATE OpenSSL::Crypto)
   add_test(NAME test_local_auth COMMAND test_local_auth)
 
   add_executable(test_direct_token_persistence
     tests/contracts/test_direct_token_persistence.c
     src/host/tr_host.c
+    src/tr_access_password.c
     src/tr_settings.c
     src/tr_json.c
   )
@@ -391,7 +396,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_direct_token_persistence PRIVATE tailhttp pthread)
+  target_link_libraries(test_direct_token_persistence PRIVATE tailhttp OpenSSL::Crypto pthread)
   add_test(NAME test_direct_token_persistence COMMAND test_direct_token_persistence)
 
   add_executable(test_cli_subcommands
@@ -618,6 +623,7 @@ if(BUILD_TESTING)
     src/host/tr_host_http.c
     src/host/tr_host_peers.c
     src/host/tr_host_status.c
+    src/tr_access_password.c
     src/mdns/tr_mdns.c
     ${TR_WOL_SOURCES}
     src/util/tr_curl.c
@@ -641,7 +647,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_peers_auth PRIVATE tailhttp dl pthread)
+  target_link_libraries(test_peers_auth PRIVATE tailhttp OpenSSL::Crypto dl pthread m)
   add_test(NAME test_peers_auth COMMAND test_peers_auth)
 
   add_executable(test_mdns

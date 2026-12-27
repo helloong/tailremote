@@ -58,6 +58,8 @@ Ou, si vous préférez la méthode traditionnelle :
 | **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0,53 Mo) · [Portable .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [Miroir R2](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
 | **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0,33 Mo) · [Matrice de support](../../linux/README.md) |
 
+> **Ce fork** ajoute deux fonctions absentes des téléchargements officiels ci-dessus : l'affichage de tous les écrans à la fois et un mot de passe de connexion. Pour en profiter, [compilez l'hôte depuis les sources](../DEVELOPMENT.md).
+
 1. **Installez l'hôte** sur la machine à contrôler - sur macOS, glissez **TailRemote.app** dans `/Applications` et accordez **Enregistrement de l'écran** et **Accessibilité** ; sur Windows, lancez le programme d'installation autonome (voir [windows/README.md](../../windows/README.md)) ; sur Linux (Wayland), installez le paquet `.pkg.tar.zst` ou `.deb` et activez `tailremote-host.service` (voir [linux/README.md](../../linux/README.md) pour la matrice de support complète).
 2. **Activez les certificats HTTPS** (*HTTPS Certificates*) dans votre [console Tailscale](https://login.tailscale.com/admin/dns) - ou basculez TailRemote en mode **LAN / VPN** pour les réseaux locaux, Headscale, NetBird, ZeroTier ou une configuration WireGuard personnalisée.
 3. **Connectez-vous** en ouvrant `https://<your-machine>.ts.net:7443` dans n'importe quel navigateur ou en scannant le QR code affiché par TailRemote - sans installer de client TailRemote (en mode Tailscale, l'appareil doit être connecté au tailnet ; en mode LAN / VPN, ouvrez directement).
@@ -121,6 +123,8 @@ Ou, si vous préférez la méthode traditionnelle :
 - **Pensé pour le bureau et le tactile** - Ouvre une fenêtre d'application sans bordure sur macOS et Windows, ou l'interface Hub native Wayland sur Linux ; sur mobile et tablette, ajoute un curseur local fluide, des contrôles tactiles flottants avec glisser-déposer à une main, des touches modificatrices adaptées à l'OS (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), les modes de flux **`Maxxing`** / **`Éco. données`** et le transfert de fichiers en 3 zones (**Téléchargements**, **Bureau**, **Presse-papiers**).
 - **Écrans virtuels et déverrouillage à distance** - Écrans virtuels Retina HiDPI natifs sur Mac sans écran, pilote VDD open source en 1 clic avec vérification SHA-256 sur Windows, écrans virtuels natifs sur Linux (Hyprland, Sway, GNOME et KDE Plasma 6), et léger service local `SMAppService` LaunchDaemon / Windows Service pour l'écran de verrouillage (Ctrl+Alt+Del), les invites UAC et les applications élevées comme le Gestionnaire des tâches.
 - **Conçu pour les cas limites réels** - Presse-papiers bidirectionnel et transfert de fichiers en glisser-déposer en streaming directement en P2P sans relais cloud, mappage précis multi-écrans et DPI mixte, prise en charge complète des IME CJK et des raccourcis multi-OS, bascule automatique en encodage logiciel H.264 sur hôtes anciens ou sans GPU, et contrôle de congestion TWCC avec reconnexion automatique sur Wi-Fi ou réseau mobile dégradé.
+- **Tous les écrans à la fois** - Sur un hôte à plusieurs écrans, le sélecteur ajoute un bouton `1+2` qui affiche tous les écrans dans une seule vue, disposés comme sur l'hôte. Souris, tactile et clavier fonctionnent sur tous les écrans (macOS, Windows et Linux sous Hyprland / Sway).
+- **Mot de passe de connexion facultatif** - Une fois défini sur l'hôte, chaque appareil doit le saisir avant de voir quoi que ce soit, en plus de l'accès Tailscale ou du code d'accès LAN. Réglage **Mot de passe de connexion** dans la fenêtre de l'app (macOS / Windows), ou `tailremote password` sous Linux (voir [SECURITY.md](../../SECURITY.md)).
 
 <br />
 
@@ -132,6 +136,7 @@ macOS, Windows et Linux embarquent une CLI `tailremote` à sortie texte brute po
 tailremote start                                           # Démarrer l'hôte en silence et afficher l'URL (Linux : tailremote up)
 tailremote status                                          # URL, écrans, permissions, sessions et pairs en ligne
 tailremote wake <peer|mac>                                 # Réveiller un pair en veille via LAN ou relais Tailnet (macOS / Windows)
+tailremote password                                        # Définir ou supprimer le mot de passe de connexion (Linux ; macOS / Windows : fenêtre de l'app)
 tailremote display add --width 1920 --height 1080 --hidpi  # Créer un écran virtuel 2x HiDPI (macOS)
 tailremote stop                                            # Arrêter l'hôte (Linux : systemctl --user stop tailremote-host.service)
 ```

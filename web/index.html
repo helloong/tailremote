@@ -12,6 +12,7 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="modulepreload" href="/app.js" />
+    <link rel="modulepreload" href="/all-displays.js" />
     <link rel="modulepreload" href="/api.js" />
     <link rel="modulepreload" href="/codec.js" />
     <link rel="modulepreload" href="/display-mode.js" />
@@ -49,7 +50,7 @@
     <main id="viewer" class="booting">
       <div id="stage" tabindex="0" aria-label="Remote desktop" data-i18n-aria="stage.aria">
         <div id="desktopExtent" aria-hidden="true" hidden></div>
-        <video id="screen" autoplay muted playsinline></video>
+        <div id="screens"><video id="screen" autoplay muted playsinline></video></div>
         <div id="touchCursor" aria-hidden="true" hidden>
           <svg viewBox="0 0 24 24" width="24" height="24">
             <path

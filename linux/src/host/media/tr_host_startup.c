@@ -16,7 +16,7 @@ void *tr_host_start_media(void *userdata) {
     if (rc == 0 && !atomic_load(&s->tearing_down)) {
         s->cap = cap;
         snprintf(s->display_id, sizeof(s->display_id), "%s", tr_capture_get_display_id(cap));
-        tr_stylus_uinput_set_display(&s->stylus, s->display_id);
+        tr_stylus_uinput_set_display(&s->stylus, s->pointer_desktop ? NULL : s->display_id);
         if (atomic_load(&s->connected)) tr_capture_request_settle(cap);
         if (s->input) tr_input_set_portal_stream(s->input, tr_capture_get_portal_session(cap),
                                                  tr_capture_get_portal_node(cap));

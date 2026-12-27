@@ -32,7 +32,9 @@ progress and file release; static MIME types, HEAD lengths and traversal; Host,
 Origin, forwarding and Funnel checks; Direct bootstrap, auth cookies, rotation,
 file auth, rate limiting, configuration hot swap, rollback and disable; API size
 boundaries and malformed JSON/framing; coalesced requests; and 20 concurrent mixed
-requests. Upload collision and filename sanitization behavior is also checked.
+requests. Upload collision and filename sanitization behavior is also checked, and so
+is the connection password: gated and open routes, its order after the Direct code,
+rate limiting, and what setting, changing and removing it does to viewers.
 
 The suite requires immediate final responses for rejected Expect requests and
 connection closure after ambiguous framing or rejection with an unread body.

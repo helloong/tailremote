@@ -1,5 +1,6 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include "AccessPassword.h"
 #include "HostInternal.h"
 #include "SettingsStore.h"
 #include <atomic>
@@ -119,9 +120,137 @@ struct SlowPeer {
     }
 };
 
+int testPasswordRecord() {
+    CHECK(!access::isValidPassword("12345"));
+    CHECK(!access::isValidPassword("\xEA\xB0\x80\xEB\x82\x98")); // Two Korean letters, six bytes.
+    CHECK(access::isValidPassword("123456"));
+    const std::string record = access::hashPassword("correct horse");
+    CHECK(!record.empty() && record.find("correct horse") == std::string::npos);
+    CHECK(record != access::hashPassword("correct horse"));
+    CHECK(access::passwordMatches("correct horse", record));
+    CHECK(!access::passwordMatches("Correct horse", record));
+    CHECK(!access::passwordMatches("", record));
+    CHECK(!access::passwordMatches("", "unreadable"));
+    CHECK(!access::passwordMatches("correct horse", record.substr(0, record.size() - 1)));
+
+    wchar_t temp[MAX_PATH]{};
+    CHECK(GetTempPathW(MAX_PATH, temp) > 0);
+    const std::wstring path = std::wstring(temp) + L"tailremote-access-" + std::to_wstring(GetCurrentProcessId());
+    CHECK(settings::readAccessPassword(path).empty());
+    CHECK(settings::writeAccessPassword(record, path));
+    CHECK(settings::readAccessPassword(path) == record);
+    HANDLE held = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(held != INVALID_HANDLE_VALUE);
+    const std::string locked = settings::readAccessPassword(path);
+    CloseHandle(held);
+    CHECK(!locked.empty() && !access::passwordMatches("correct horse", locked)); // Unreadable stays closed.
+    CHECK(settings::writeAccessPassword({}, path));
+    CHECK(settings::readAccessPassword(path).empty());
+    CHECK(settings::writeAccessPassword({}, path));
+    return 0;
+}
+
+std::string cookieFrom(const HttpReply& reply, const std::string& name) {
+    const size_t at = reply.headers.find("Set-Cookie: " + name + "=");
+    if (at == std::string::npos) return {};
+    const size_t start = at + std::strlen("Set-Cookie: ");
+    return reply.headers.substr(start, reply.headers.find_first_of(";\r", start) - start);
+}
+
+int testPasswordGate(HostState& state, int mainPort, int directPort) {
+    using Headers = std::vector<std::pair<std::string, std::string>>;
+    const std::string tailnetHost = "win.ts.net:7443", directHost = "127.0.0.1:" + std::to_string(directPort);
+    const std::string codeCookie = "tr_direct=" + state.directCfg.token;
+    auto tailnet = [&](const std::string& method, const std::string& path, const std::string& cookie = {},
+                       const std::string& body = {}) {
+        Headers headers{{"X-Forwarded-For", "100.64.0.99"}, {"Origin", "https://" + tailnetHost},
+                        {"Content-Type", "application/json"}};
+        if (!cookie.empty()) headers.push_back({"Cookie", cookie});
+        return rawRequest(mainPort, method, path, tailnetHost, headers, body);
+    };
+    auto direct = [&](const std::string& method, const std::string& path, const std::string& cookie,
+                      const std::string& body = {}) {
+        Headers headers{{"Origin", "http://" + directHost}, {"Content-Type", "application/json"}};
+        if (!cookie.empty()) headers.push_back({"Cookie", cookie});
+        return rawRequest(directPort, method, path, directHost, headers, body);
+    };
+    auto setPassword = [&](const std::string& record) {
+        std::lock_guard lock(state.mutex);
+        state.accessPassword = record;
+        state.accessGrants.clear();
+        state.passwordFailures.clear();
+    };
+    const std::string good = R"({"password":"correct horse"})", bad = R"({"password":"wrong horse"})";
+    setPassword(access::hashPassword("correct horse"));
+
+    // Tailnet: blocked until the password is right, except for the routes other hosts call.
+    auto blocked = tailnet("GET", "/api/peers");
+    CHECK(blocked.status == 401 && blocked.body.find("\"passwordRequired\":true") != std::string::npos);
+    CHECK(tailnet("GET", "/api/peers", "tr_access=").status == 401);
+    CHECK(tailnet("GET", "/api/peers", "tr_access=guess").status == 401);
+    CHECK(tailnet("GET", "/api/device").status == 404); // Reaches routing, this server registers no such route.
+    CHECK(tailnet("POST", "/api/auth", {}, "{}").status == 401);
+    CHECK(tailnet("POST", "/api/auth", {}, bad).status == 401);
+    auto granted = tailnet("POST", "/api/auth", {}, good);
+    const std::string cookie = cookieFrom(granted, "tr_access");
+    CHECK(granted.status == 200 && !cookie.empty());
+    CHECK(granted.headers.find("HttpOnly") != std::string::npos && granted.headers.find("Secure") != std::string::npos);
+    CHECK(tailnet("GET", "/api/peers", cookie).status == 200);
+    CHECK(rawRequest(mainPort, "GET", "/api/peers", state.localHost, {{"X-TailRemote-Local", state.localKey}}).status == 200);
+
+    // LAN: the access code comes first, then the password.
+    CHECK(direct("POST", "/api/auth", {}, good).status == 401);
+    CHECK(cookieFrom(direct("POST", "/api/auth", {}, good), "tr_access").empty());
+    CHECK(direct("GET", "/api/status", codeCookie).status == 401);
+    const std::string directGrant = cookieFrom(direct("POST", "/api/auth", codeCookie, good), "tr_access");
+    CHECK(!directGrant.empty());
+    CHECK(direct("GET", "/api/status", codeCookie + "; " + directGrant).status == 404); // Past the gate, no such route here.
+    CHECK(direct("GET", "/api/status", directGrant).status == 401);
+
+    // An idle grant expires, and an open session keeps its own alive.
+    {
+        std::lock_guard lock(state.mutex);
+        for (auto& [id, lastUsed] : state.accessGrants) lastUsed -= std::chrono::minutes(11);
+    }
+    CHECK(tailnet("GET", "/api/peers", cookie).status == 401);
+    {
+        std::lock_guard lock(state.mutex);
+        Active active;
+        active.accessGrant = cookie.substr(std::strlen("tr_access="));
+        state.sessions.emplace("watching", active);
+    }
+    expireAuthFailures(state);
+    CHECK(tailnet("GET", "/api/peers", cookie).status == 200);
+    {
+        std::lock_guard lock(state.mutex);
+        CHECK(state.accessGrants.size() == 1);
+        state.sessions.clear();
+    }
+
+    // Five misses lock this viewer out, even with the right password and at the same moment.
+    std::atomic<int> refused{0};
+    std::vector<std::thread> guesses;
+    for (int i = 0; i < 8; ++i) guesses.emplace_back([&] { if (tailnet("POST", "/api/auth", {}, bad).status == 429) ++refused; });
+    for (auto& guess : guesses) guess.join();
+    CHECK(refused == 3);
+    auto limited = tailnet("POST", "/api/auth", {}, good);
+    CHECK(limited.status == 429 && limited.headers.find("Retry-After") != std::string::npos);
+
+    // A new password ends old grants, a damaged record stays closed, no password opens the host again.
+    setPassword(access::hashPassword("another one"));
+    CHECK(tailnet("GET", "/api/peers", cookie).status == 401);
+    CHECK(tailnet("POST", "/api/auth", {}, good).status == 401);
+    setPassword("unreadable");
+    CHECK(tailnet("POST", "/api/auth", {}, good).status == 401);
+    setPassword({});
+    CHECK(tailnet("GET", "/api/peers").status == 200);
+    return 0;
+}
+
 } // namespace
 
 int main() {
+    CHECK(testPasswordRecord() == 0);
     HostState state;
     state.test = false;
     state.peerCache.setTtl(std::chrono::milliseconds(100));
@@ -308,6 +437,7 @@ int main() {
             rc = 1;
             break;
         }
+        rc = testPasswordGate(state, mainPort, directPort);
     } while (false);
 
     mainSrv.stop();

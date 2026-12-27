@@ -132,9 +132,22 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     }
     var currentDisplayID: CGDirectDisplayID { Self.perform { display } }
 
+    /// The rectangle around every active display, in global points; empty without one.
+    static func desktopBounds() -> CGRect {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success, count > 0 else { return .zero }
+        return ids.prefix(Int(count)).reduce(CGRect.null) { $0.union(CGDisplayBounds($1)) }
+    }
+
+    /// `kCGNullDirectDisplay` stands for the whole desktop.
+    private static func inputBounds(_ display: CGDirectDisplayID) -> CGRect {
+        display == kCGNullDirectDisplay ? desktopBounds() : CGDisplayBounds(display)
+    }
+
     init(display: CGDirectDisplayID) {
         self.display = display
-        bounds = CGDisplayBounds(display)
+        bounds = Self.inputBounds(display)
         stylus = PlatformStylusState(queue: Self.queue)
         postEvent = { $0.post(tap: .cghidEventTap) }
         super.init()
@@ -156,7 +169,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     @objc private func updateBounds(_ notification: Notification) {
         Self.queue.async { [self] in
             textFocus.cancel()
-            bounds = CGDisplayBounds(display)
+            bounds = Self.inputBounds(display)
         }
     }
 
@@ -166,7 +179,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             textFocus.cancel()
             releaseHeldOnQueue()
             display = newDisplay
-            bounds = CGDisplayBounds(newDisplay)
+            bounds = Self.inputBounds(newDisplay)
         }
     }
 

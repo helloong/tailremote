@@ -109,6 +109,8 @@ void tr_host_handle_upload(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_
 typedef struct {
     int status;
     int discovery_complete;
+    char access_cookie[80]; /* tr_access=<64 hex> */
+    bool secure_cookie;
     char body[4096];
 } http_reply_t;
 
@@ -146,6 +148,12 @@ static http_reply_t send_http(uint16_t port, const char *raw_req) {
 
     rep.discovery_complete = strstr(buf, "X-Discovery-Complete: 1\r\n") ? 1 :
                              strstr(buf, "X-Discovery-Complete: 0\r\n") ? 0 : -1;
+    const char *grant = strstr(buf, "Set-Cookie: tr_access=");
+    if (grant) {
+        grant += strlen("Set-Cookie: ");
+        snprintf(rep.access_cookie, sizeof(rep.access_cookie), "%.*s", (int)strcspn(grant, ";"), grant);
+        rep.secure_cookie = strstr(grant, "; Secure") != NULL;
+    }
     char *sp = strchr(buf, ' ');
     if (sp) rep.status = atoi(sp + 1);
     char *sep = strstr(buf, "\r\n\r\n");
@@ -184,6 +192,96 @@ static void assert_peer_row_json(const char *body) {
     tr_json_free(arr);
 }
 
+/* via: 'l' the host itself, 't' the tailnet, 'd' the LAN listener. */
+static http_reply_t call(tr_host_t *host, char via, const char *method, const char *path,
+                         const char *cookie, const char *body) {
+    char req[1024], who[256];
+    uint16_t main_port = tailhttp_port(host->http), direct_port = tailhttp_port(host->direct_http);
+    if (via == 'l') {
+        snprintf(who, sizeof(who), "Host: 127.0.0.1:%u\r\nX-TailRemote-Local: %s\r\n", main_port, host->local_key);
+    } else if (via == 't') {
+        snprintf(who, sizeof(who), "Host: linux.ts.net:7443\r\nX-Forwarded-For: 100.64.0.99\r\n"
+                                   "Origin: https://linux.ts.net:7443\r\n");
+    } else {
+        snprintf(who, sizeof(who), "Host: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n", direct_port, direct_port);
+    }
+    snprintf(req, sizeof(req), "%s %s HTTP/1.1\r\n%sCookie: %s\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+             method, path, who, cookie, strlen(body), body);
+    return send_http(via == 'd' ? direct_port : main_port, req);
+}
+
+static void test_access_password(tr_host_t *host) {
+    char code[128], both[256];
+    snprintf(code, sizeof(code), "tr_auth=%s", host->direct_token);
+    const char *right = "{\"password\":\"correct horse\"}", *wrong = "{\"password\":\"wrong horse\"}";
+
+    /* Only the host itself may set it. */
+    assert(call(host, 't', "POST", "/api/password", "x=1", right).status == 403);
+    assert(call(host, 'd', "POST", "/api/password", code, right).status == 403);
+    assert(call(host, 'l', "POST", "/api/password", "x=1", "{}").status == 400);
+    assert(call(host, 'l', "POST", "/api/password", "x=1", "{\"password\":\"12345\"}").status == 400);
+    assert(!host->access_password[0]);
+    assert(call(host, 't', "GET", "/api/status", "x=1", "").status == 200);
+    assert(call(host, 'l', "POST", "/api/password", "x=1", right).status == 200);
+
+    /* The host stays open to itself and is the only one told whether a password is set. */
+    http_reply_t r = call(host, 'l', "GET", "/api/status", "x=1", "");
+    assert(r.status == 200 && strstr(r.body, "\"accessPassword\":true"));
+
+    /* Tailnet: every route but the host-to-host ones waits for the password. */
+    static const char *const gated[] = {"/api/status", "/api/peers", "/api/clipboard", "/api/files/x", "/api/nope"};
+    for (size_t i = 0; i < sizeof(gated) / sizeof(gated[0]); ++i) {
+        r = call(host, 't', "GET", gated[i], "tr_access=0", "");
+        assert(r.status == 401 && strstr(r.body, "\"passwordRequired\":true"));
+    }
+    assert(call(host, 't', "POST", "/api/offer", "x=1", "{}").status == 401);
+    assert(call(host, 't', "POST", "/api/unlock", "x=1", "{}").status == 401);
+    assert(call(host, 't', "GET", "/api/device", "x=1", "").status == 200);
+    r = call(host, 't', "POST", "/api/auth", "x=1", wrong);
+    assert(r.status == 401 && strstr(r.body, "unlock-incorrect") && !r.access_cookie[0]);
+    http_reply_t tailnet = call(host, 't', "POST", "/api/auth", "x=1", right);
+    assert(tailnet.status == 200 && strlen(tailnet.access_cookie) == 74 && tailnet.secure_cookie);
+    r = call(host, 't', "GET", "/api/status", tailnet.access_cookie, "");
+    assert(r.status == 200 && !strstr(r.body, "accessPassword"));
+
+    /* LAN: the access code alone is not enough, and the password cannot be tried without it. */
+    assert(call(host, 'd', "POST", "/api/auth", "x=1", right).status == 401);
+    r = call(host, 'd', "GET", "/api/status", code, "");
+    assert(r.status == 401 && strstr(r.body, "\"passwordRequired\":true"));
+    r = call(host, 'd', "GET", "/api/status", tailnet.access_cookie, "");
+    assert(r.status == 401 && !strstr(r.body, "passwordRequired"));
+    r = call(host, 'd', "POST", "/api/auth", code, right);
+    assert(r.status == 200 && r.access_cookie[0] && !r.secure_cookie);
+    snprintf(both, sizeof(both), "%s; %s", code, r.access_cookie);
+    assert(call(host, 'd', "GET", "/api/status", both, "").status == 200);
+
+    /* An idle grant ends, one in use does not. */
+    pthread_mutex_lock(&host->mu);
+    for (int i = 0; i < TR_MAX_ACCESS_GRANTS; ++i) {
+        if (host->access_grants[i].id[0]) host->access_grants[i].last_used_ms -= 11 * 60 * 1000;
+    }
+    tr_host_touch_grant_locked(host, tailnet.access_cookie + strlen("tr_access="));
+    pthread_mutex_unlock(&host->mu);
+    assert(call(host, 't', "GET", "/api/status", tailnet.access_cookie, "").status == 200);
+    assert(call(host, 'd', "GET", "/api/status", both, "").status == 401);
+
+    /* The sixth guess in a minute is refused, even when right. The access code does not reset the count. */
+    for (int i = 0; i < 5; ++i) assert(call(host, 'd', "POST", "/api/auth", code, wrong).status == 401);
+    char login[64];
+    snprintf(login, sizeof(login), "{\"token\":\"%s\"}", host->direct_token);
+    assert(call(host, 'd', "POST", "/api/auth", "x=1", login).status == 200);
+    r = call(host, 'd', "POST", "/api/auth", code, right);
+    assert(r.status == 429 && strstr(r.body, "unlock-limited"));
+
+    /* A new password ends earlier grants and the limit. Removing it opens the host again. */
+    assert(call(host, 'l', "POST", "/api/password", "x=1", "{\"password\":\"another one\"}").status == 200);
+    assert(call(host, 't', "GET", "/api/status", tailnet.access_cookie, "").status == 401);
+    assert(call(host, 'd', "POST", "/api/auth", code, "{\"password\":\"another one\"}").status == 200);
+    assert(call(host, 'l', "POST", "/api/password", "x=1", "{\"password\":\"\"}").status == 200);
+    assert(call(host, 't', "GET", "/api/status", "x=1", "").status == 200);
+    assert(call(host, 'd', "GET", "/api/status", code, "").status == 200);
+}
+
 static double precise_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -218,7 +316,7 @@ static void *concurrent_peers(void *arg) {
 }
 
 int main(void) {
-    alarm(20);
+    alarm(60);
     char tmpl[] = "/tmp/tr-peers-auth-XXXXXX";
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
@@ -512,6 +610,8 @@ int main(void) {
              "Connection: close\r\n\r\n"
              "{\"enabled\":false}");
     assert(send_http(main_port, req).status == 403);
+
+    test_access_password(host);
 
     tr_host_peers_stop(host);
     for (size_t i = 0; i < host->ts.peer_count; ++i) {

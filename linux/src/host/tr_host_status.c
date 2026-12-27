@@ -82,12 +82,33 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
 
     tr_jb_kv_bool(&jb, "sameDevice", local && !host->cfg.allow_local_offer);
     tr_jb_kv_bool(&jb, "localSettings", local);
+    if (local) tr_jb_kv_bool(&jb, "accessPassword", host->access_password[0] != '\0');
 
     tr_jb_kv_arr_begin(&jb, "displays");
     for (int i = 0; i < disp_count; ++i) {
         tr_host_write_display_json(&jb, &displays[i], display_hdr[i], backend);
     }
     tr_jb_arr_end(&jb);
+    /* Portal pointers are tied to one stream, so they cannot span the desktop. */
+    if (disp_count > 0 && backend != TR_CAPTURE_BACKEND_PORTAL) {
+        int32_t left = INT32_MAX, top = INT32_MAX, right = INT32_MIN, bottom = INT32_MIN;
+        for (int i = 0; i < disp_count; ++i) {
+            const tr_display_t *d = &displays[i];
+            float scale = d->scale > 0.1f ? d->scale : 1.0f;
+            int32_t r = d->x + (int32_t)lroundf((float)d->width / scale);
+            int32_t b = d->y + (int32_t)lroundf((float)d->height / scale);
+            if (d->x < left) left = d->x;
+            if (d->y < top) top = d->y;
+            if (r > right) right = r;
+            if (b > bottom) bottom = b;
+        }
+        tr_jb_kv_obj_begin(&jb, "desktop");
+        tr_jb_kv_int(&jb, "x", left);
+        tr_jb_kv_int(&jb, "y", top);
+        tr_jb_kv_int(&jb, "width", right - left);
+        tr_jb_kv_int(&jb, "height", bottom - top);
+        tr_jb_obj_end(&jb);
+    }
 
     uint64_t active_count = 0;
     for (int i = 0; i < TR_MAX_SESSIONS; ++i) {

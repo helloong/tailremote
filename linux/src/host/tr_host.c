@@ -245,6 +245,8 @@ void tr_host_reap_stale_sessions(tr_host_t *host) {
     for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
         tr_session_t *s = host->sessions[i];
         if (!s) continue;
+        /* Watching the desktop sends no requests, so an open session keeps its own grant alive. */
+        tr_host_touch_grant_locked(host, s->access_grant);
         pthread_mutex_lock(&s->media_mu);
         if (s->cap && !tr_capture_is_active(s->cap)) {
             snprintf(s->last_error, sizeof(s->last_error), "Wayland capture stopped");
@@ -434,6 +436,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
         snprintf(host->hostname, sizeof(host->hostname), "linux-host");
     }
     host->device_type = detect_device_type();
+    tr_access_password_load(host->access_password);
 
     host->direct_port = TR_DIRECT_DEFAULT_PORT;
     if (!cfg->direct_mode) {

@@ -84,7 +84,7 @@ extension HostHTTPServer {
 
         var authenticated = false
         var clearStaleCookie = false
-        if let cookieValue = extractDirectCookie(request) {
+        if let cookieValue = cookie(Self.directCookieName, in: request) {
             if let retryAfter = rateLimitRetryAfter(peerIP) {
                 return rateLimitedResponse(retryAfter: retryAfter)
             }
@@ -140,7 +140,7 @@ extension HostHTTPServer {
         )
     }
 
-    private func rateLimitRetryAfter(_ peerIP: String) -> Int? {
+    func rateLimitRetryAfter(_ peerIP: String) -> Int? {
         let now = Date()
         let recentPeer = (authFailures[peerIP] ?? []).filter { now.timeIntervalSince($0) < Self.authWindowSeconds }
         authFailures[peerIP] = recentPeer.isEmpty ? nil : recentPeer
@@ -163,7 +163,7 @@ extension HostHTTPServer {
         )
     }
 
-    private func recordAuthFailure(_ peerIP: String) {
+    func recordAuthFailure(_ peerIP: String) {
         let now = Date()
         if authFailures[peerIP] == nil && authFailures.count >= Self.authMaxTrackedPeers {
             for (ip, stamps) in authFailures {
@@ -180,7 +180,7 @@ extension HostHTTPServer {
         authFailures[peerIP] = recent
     }
 
-    private func clearAuthFailures(_ peerIP: String) {
+    func clearAuthFailures(_ peerIP: String) {
         authFailures[peerIP] = nil
     }
 
@@ -199,6 +199,15 @@ extension HostHTTPServer {
             return .error("Request body too large.", status: 413, authRequired: true)
         } catch {
             return .error("Enter the passcode to connect.", status: 400, authRequired: true)
+        }
+        if let password = (try? JSONObject.decode(body))?["password"] as? String {
+            // The passcode comes first, so only devices that know it can try passwords.
+            guard directConfig.enabled, !directConfig.token.isEmpty,
+                  let code = cookie(Self.directCookieName, in: request),
+                  DirectNetworkConfig.constantTimeEqual(code, directConfig.token) else {
+                return .error("Authentication required.", status: 401, authRequired: true)
+            }
+            return await answerPassword(password, clientIP: peerIP, secure: false)
         }
         return completeDirectAuth(body: body, peerIP: peerIP)
     }
@@ -228,12 +237,12 @@ extension HostHTTPServer {
         }
     }
 
-    private func extractDirectCookie(_ request: HTTPRequest) -> String? {
+    func cookie(_ name: String, in request: HTTPRequest) -> String? {
         guard let cookieHeader = request.headers["cookie"] else { return nil }
         for part in cookieHeader.split(separator: ";") {
             let trimmed = part.trimmingCharacters(in: .whitespaces)
             guard let eq = trimmed.firstIndex(of: "=") else { continue }
-            if trimmed[..<eq] == Self.directCookieName {
+            if trimmed[..<eq] == name {
                 return String(trimmed[trimmed.index(after: eq)...])
             }
         }

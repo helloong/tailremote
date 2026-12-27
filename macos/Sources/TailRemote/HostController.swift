@@ -33,6 +33,8 @@ final class HostController {
     private var directListening = false
     var directError: String?
     var onDirectConfigChanged: ((DirectNetworkConfig, @escaping @MainActor (Error?) -> Void) -> Void)?
+    var accessPasswordSet = !AccessPassword.load().isEmpty
+    var onAccessPasswordChanged: ((String) async -> Void)?
     private var directUpdating = false
     private var directWaiters: [@MainActor () -> Void] = []
     var restoreTask: Task<Void, Never>?
@@ -188,6 +190,25 @@ final class HostController {
         }
     }
 
+    /// An empty password removes it.
+    func setAccessPassword(_ password: String) async throws {
+        var record = ""
+        if !password.isEmpty {
+            guard AccessPassword.isValid(password) else {
+                throw PlatformError("Use at least 6 characters.", status: 400)
+            }
+            guard let hashed = await Task.detached(operation: { AccessPassword.hash(password) }).value else {
+                throw PlatformError("Could not protect the password.", status: 500)
+            }
+            record = hashed
+        }
+        try AccessPassword.save(record)
+        accessPasswordSet = !record.isEmpty
+        await onAccessPasswordChanged?(record)
+        // Everyone connects again with the new password. Removing it interrupts nobody.
+        if !record.isEmpty { media.endAllViewers() }
+    }
+
     func directStatusPayload(includeToken: Bool) -> [String: Any] {
         let ifaces = DirectNetwork.interfaces()
         let addresses = ifaces.map { iface -> [String: Any] in
@@ -266,6 +287,13 @@ final class HostController {
                     updateDirect(enabled: parsed.enabled, port: parsed.port, rotateToken: parsed.rotateToken) { cont.resume(with: $0) }
                 }
                 response = directStatusPayload(includeToken: true)
+            case ("POST", "/api/password"):
+                guard req.local else { throw PlatformError("Local access required.", status: 403) }
+                guard let password = try JSONObject.decode(req.body)["password"] as? String else {
+                    throw PlatformError("Expected a password.", status: 400)
+                }
+                try await setAccessPassword(password)
+                response = ["ok": true]
             case ("POST", "/api/offer"):
                 AppUpdater.shared.checkIfStale()
                 response = try await handleOffer(req)

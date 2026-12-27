@@ -20,7 +20,7 @@
 namespace tv::host_detail {
 using Req = http::Request;
 using Res = http::Response;
-struct Active { std::string owner, clientId; std::vector<std::string> hostIPs; bool direct = false; std::shared_ptr<Session> session; };
+struct Active { std::string owner, clientId; std::vector<std::string> hostIPs; bool direct = false; std::shared_ptr<Session> session; std::string accessGrant; };
 using SessionMap = tv::FlatMap<std::string, Active>;
 struct AuthFailures {
     tv::FlatMap<std::string, std::vector<std::chrono::steady_clock::time_point>> byPeer;
@@ -46,6 +46,9 @@ struct HostState {
     uint64_t lastSessionErrorAtMs = 0;
     std::string lastVddInstallError;
     AuthFailures authFailures;
+    std::string accessPassword; // Hash record, empty when viewers need no password.
+    AuthFailures passwordFailures;
+    tv::FlatMap<std::string, std::chrono::steady_clock::time_point> accessGrants; // Cookie value -> last use.
     Rtc rtc;
     Transfer transfer;
     updater::RemoteManager updaterMgr;
@@ -93,6 +96,10 @@ JsonDoc parseBody(const std::string& text);
 std::string peerIP(const Req& req);
 std::string directPeerIP(const Req& req);
 bool isDirectCookieValid(const Req& req, const std::string& token);
+std::string accessGrantOf(const Req& req);
+// Caller holds state.mutex. Requests from the host itself (state.local) need no password.
+bool accessGrantedLocked(HostState& state, const Req& req);
+void replyPasswordRequired(Res& res);
 void registerTailnetAuth(http::Server& server, HostState& state);
 void registerDirectAuth(http::Server& srv, HostState& state);
 void expireAuthFailures(HostState& state);

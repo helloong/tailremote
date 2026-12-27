@@ -322,6 +322,11 @@ export function initOverlay({
       try {
         const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(Math.min(remaining, 2000)) });
         if ((!hostUpdating && !terminalUpdate) || pollGeneration !== updatePollGeneration) return;
+        if (response.status === 401) {
+          // The restarted host forgot this viewer, reload to enter the password again.
+          location.reload();
+          return;
+        }
         if (response.ok) {
           const status = await response.json();
           if ((!hostUpdating && !terminalUpdate) || pollGeneration !== updatePollGeneration) return;

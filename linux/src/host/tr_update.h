@@ -60,6 +60,8 @@ bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char
                                    const char *argv_out[8]);
 
 /* Launch a native terminal running the upgrade command. Returns false if unsupported or no terminal is available. */
+/* Runs a shell command in a new terminal window, which stays open when the command fails. */
+bool tr_update_run_in_terminal(const char *cmd);
 bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,
                                const char *sha256);
 

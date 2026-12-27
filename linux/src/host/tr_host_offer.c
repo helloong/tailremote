@@ -420,6 +420,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     bool stopping_now = false;
     bool offer_invalidated = false;
     bool offer_replaced = false;
+    bool password_changed = false;
     direct_revoked = false;
     bool need_wake = false;
     tr_session_t *displaced[TR_MAX_SESSIONS];
@@ -433,7 +434,12 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
          host->direct_auth_gen != offer_direct_gen)) {
         direct_revoked = true;
     }
-    if (!stopping_now && !session_locked && !direct_revoked && !offer_invalidated && !offer_replaced) {
+    if (!tr_host_is_local_request(host, req, is_direct_req) && !tr_host_access_granted_locked(host, req)) {
+        password_changed = true;
+    }
+    (void)tailhttp_cookie(req, "tr_access", s->access_grant, sizeof(s->access_grant));
+    if (!stopping_now && !session_locked && !direct_revoked && !password_changed &&
+        !offer_invalidated && !offer_replaced) {
         if (s->client_id[0]) {
             for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
                 tr_session_t *existing = host->sessions[i];
@@ -482,6 +488,8 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         tr_host_teardown_session_resources(s);
         if (direct_revoked) {
             tailhttp_send_error(conn, 401, "Direct Network token revoked", NULL, false);
+        } else if (password_changed) {
+            tr_host_send_password_required(conn);
         } else if (session_locked) {
             tailhttp_send_error(conn, 409, "The host is locked. Unlock it on the host, then reconnect.",
                                 "session-locked", false);

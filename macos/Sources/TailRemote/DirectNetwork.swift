@@ -348,7 +348,7 @@ enum JSONObject {
     }
 }
 
-private func writeAtomicPrivateFile(_ data: Data, to url: URL) throws {
+func writeAtomicPrivateFile(_ data: Data, to url: URL) throws {
     let dir = url.deletingLastPathComponent()
     let tmpPath = dir.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp").path
     let fd = Darwin.open(tmpPath, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)

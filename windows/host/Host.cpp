@@ -1,6 +1,7 @@
 #include <winsock2.h>
 #include "Host.h"
 #include "HostInternal.h"
+#include "AccessPassword.h"
 #include "mdns/DirectMdns.h"
 #include "DisplayModes.h"
 #include "Firewall.h"
@@ -112,6 +113,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         state.directCfg.token = generateDirectToken();
         if (!state.directCfg.token.empty()) saveDirectConfig(state.directCfg);
     }
+    if (!test) state.accessPassword = settings::readAccessPassword();
     state.restorePending = state.physicalModes;
 
     http::Server server;
@@ -484,6 +486,32 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             reply(res, directStatusDoc(directCfg, directError, true));
         }
         // Release revoked Direct sessions after both locks.
+    });
+    server.Post("/api/password", [&](const Req& r, Res& res){
+        if (!state.local(r) || (test && !options)) return replyError(res, "Local access required.", 403);
+        auto bodyDoc = parseBody(r.body);
+        if (!bodyDoc || !bodyDoc.root()["password"].isString()) return replyError(res, "Expected a password", 400);
+        const std::string password = bodyDoc.root().str("password");
+        std::string record, err;
+        if (!password.empty()) {
+            if (!access::isValidPassword(password)) return replyError(res, "Use at least 6 characters.", 400);
+            record = access::hashPassword(password);
+            if (record.empty()) return replyError(res, "Could not protect the password", 500);
+        }
+        SessionMap ended;
+        {
+            std::lock_guard lock(mutex);
+            if (!test && !settings::writeAccessPassword(record, {}, &err)) return replyError(res, err, 500);
+            state.accessPassword = record;
+            state.accessGrants.clear();
+            state.passwordFailures.clear();
+            // Everyone connects again with the new password. Removing it interrupts nobody.
+            if (!record.empty()) std::swap(ended, sessions);
+        }
+        auto doc = MutJsonDoc::object();
+        doc.root().set("ok", true);
+        reply(res, doc);
+        // Ended sessions are released after the lock.
     });
     if (state.port == 0) state.port = server.bind_to_any_port("127.0.0.1");
     else if (!server.bind_to_port("127.0.0.1", state.port)) state.port = -1;

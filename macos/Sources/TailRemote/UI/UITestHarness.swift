@@ -239,7 +239,40 @@ enum UITestHarness {
         check(win.isVisible, "smoke-reopen")
         checkInvariants(win, "smoke-reopen-bounds")
 
+        runAccessPasswordSmoke(model: model, vc: vc)
+
         log("[ui-smoke] PASS")
+    }
+
+    private static func runAccessPasswordSmoke(model: HubViewModel, vc: HubViewController) {
+        let tag = "access-password"
+        func open() -> (alert: NSAlert, fields: [NSTextField]) {
+            vc.accessPasswordCheckbox.performClick(nil)
+            guard let alert = NonModalAlert.activeAlert(tag: tag) else { fail("smoke-password-missing") }
+            return (alert, alert.accessoryView?.subviews.compactMap { $0 as? NSTextField } ?? [])
+        }
+        func submit(_ fields: [NSTextField], _ password: String, _ confirm: String) {
+            fields[0].stringValue = password
+            fields[1].stringValue = confirm
+            NonModalAlert.clickButton(tag: tag, index: 0)
+        }
+        check(vc.accessPasswordCheckbox.state == .off, "smoke-password-initial")
+        let first = open()
+        check(first.fields.count == 2 && first.alert.buttons.count == 2, "smoke-password-form")
+        check(vc.accessPasswordCheckbox.state == .off, "smoke-password-not-set-by-click")
+        submit(first.fields, "12345", "12345")
+        check(NonModalAlert.activeAlert(tag: tag) != nil, "smoke-password-short")
+        submit(first.fields, "correct horse", "correct hors")
+        check(first.alert.informativeText == AppLanguage.t("password.mismatch"), "smoke-password-mismatch")
+        check(AccessPassword.load().isEmpty, "smoke-password-nothing-saved")
+        submit(first.fields, "correct horse", "correct horse")
+        pumpUntil(timeout: 5.0) { vc.accessPasswordCheckbox.state == .on }
+        check(vc.accessPasswordCheckbox.state == .on, "smoke-password-set")
+        check(AccessPassword.matches("correct horse", record: AccessPassword.load()), "smoke-password-saved")
+        check(open().alert.buttons.count == 3, "smoke-password-remove-button")
+        NonModalAlert.clickButton(tag: tag, index: 2)
+        pumpUntil(timeout: 5.0) { vc.accessPasswordCheckbox.state == .off }
+        check(vc.accessPasswordCheckbox.state == .off && AccessPassword.load().isEmpty, "smoke-password-removed")
     }
 
     private static func runServiceSettingsSmoke(model: HubViewModel, vc: HubViewController, win: HubWindow) {

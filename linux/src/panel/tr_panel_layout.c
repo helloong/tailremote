@@ -396,6 +396,12 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
         15.0, 15.0
     };
 
+    double password_w = 80.0;
+    l->password_hit = (tr_rect_t){
+        l->launch_login_hit.x - 16.0 - password_w, l->launch_login_hit.y, password_w, 24.0
+    };
+    l->password_box = (tr_rect_t){ l->password_hit.x, l->launch_login_box.y, 15.0, 15.0 };
+
     if (st && st->update_sheet_open) {
         double sw = content_w - 48.0;
         if (sw > 344.0) sw = 344.0;
@@ -508,6 +514,10 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         h.kind = (st->update_available && st->update_latest[0])
                      ? TR_HIT_FOOTER_UPDATE
                      : TR_HIT_FOOTER_VERSION;
+        return h;
+    }
+    if (rect_contains(l->password_hit, x, y)) {
+        h.kind = TR_HIT_PASSWORD;
         return h;
     }
     if (rect_contains(l->launch_login_hit, x, y)) {
@@ -630,6 +640,7 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
     }
     TARGET(st->update_available && st->update_latest[0] ? TR_HIT_FOOTER_UPDATE : TR_HIT_FOOTER_VERSION,
            l->footer_version, false, -1);
+    TARGET(TR_HIT_PASSWORD, l->password_hit, false, -1);
     TARGET(TR_HIT_LAUNCH_LOGIN, l->launch_login_hit, false, -1);
     if (l->close_btn.w > 0.0) TARGET(TR_HIT_CLOSE_BTN, l->close_btn, false, -1);
 #undef TARGET

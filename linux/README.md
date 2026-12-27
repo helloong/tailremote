@@ -17,6 +17,17 @@ Native C11 Wayland host with PipeWire audio, Wayland/portal capture and input, h
 
 Enable HTTPS Certificates in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns) (or switch TailRemote to **LAN / VPN** mode), then run `tailremote status` or open the Hub UI (`tailremote`) to connect.
 
+## Connection password
+
+To ask every viewer for a password before it can connect, over Tailscale and over LAN / VPN:
+
+```sh
+tailremote password       # set or change it (asks twice; leave it empty to remove it)
+tailremote password off   # remove it
+```
+
+**Password** in the Hub UI footer opens the same prompt in a terminal. Changing the password disconnects everyone who is connected. See [SECURITY.md](../SECURITY.md) for how it is stored and limited.
+
 ## Support Matrix
 
 ### Tested & Supported
@@ -33,6 +44,8 @@ These environments are actively tested on real x86_64 and ARM64 (`.deb`) setups 
 <sub>¹ GNOME virtual displays use `xdg-desktop-portal` with live Match Screen resize; requires a one-time local approval (remembered automatically) and an active unlocked session.</sub><br />
 <sub>² KDE virtual displays require Plasma 6.5+ (live Match Screen resize requires Plasma 6.8+) and a one-time local approval (remembered automatically).</sub><br />
 <sub>System audio uses PipeWire across all supported sessions. Display wake (DPMS) works on Hyprland and Sway; sleep inhibit works everywhere.</sub>
+
+On Hyprland and Sway, viewers can also show all monitors at once (`1+2` in the display switcher). GNOME and KDE sessions show one monitor at a time, because their portal ties pointer input to a single screen.
 
 ### Best-Effort
 

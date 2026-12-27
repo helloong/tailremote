@@ -195,6 +195,7 @@ final class TSAccessTUNTests: XCTestCase {
                 accessibility: true,
                 launchAtLogin: false,
                 lockScreenAccess: false,
+                accessPassword: false,
                 connections: 0,
                 peers: [],
                 incomingPeerIDs: [],
