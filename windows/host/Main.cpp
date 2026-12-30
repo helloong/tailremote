@@ -5,6 +5,7 @@
 #include "Host.h"
 #include "I18n.h"
 #include "Json.h"
+#include "PrivacyScreen.h"
 #include "Service.h"
 #include "SettingsStore.h"
 #include "Tailnet.h"
@@ -483,8 +484,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
             if (!stopEvt) return;
             WaitForSingleObject(stopEvt, INFINITE);
             quitting = true;
+            // Now, because the service does not wait long for the rest of the shutdown.
+            tv::privacy::lockBeforeQuit();
             CloseHandle(stopEvt);
         });
+        tv::privacy::resume();
         int result = 0;
         RoInitialize(RO_INIT_MULTITHREADED);
         std::string err;

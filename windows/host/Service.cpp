@@ -2,6 +2,7 @@
 #include "SetupError.h"
 #include "media/DesktopSync.h"
 #include "Firewall.h"
+#include "PrivacyScreen.h"
 #include "SettingsStore.h"
 #include "Tailnet.h"
 #include "ProtectedFs.h"
@@ -99,6 +100,9 @@ HANDLE launchHostInSession(DWORD sessionId) {
         return nullptr;
     if (!SetTokenInformation(dupToken, TokenSessionId, &sessionId, sizeof(sessionId)))
         return nullptr;
+    // Lets the privacy screen cover the lock screen. The host still runs without it.
+    DWORD uiAccess = 1;
+    SetTokenInformation(dupToken, TokenUIAccess, &uiAccess, sizeof(uiAccess));
 
     std::wstring dir = executableDirectory();
     std::wstring cmd = L"\"" + fs::join(dir, L"TailRemote.exe") + L"\" --host";
@@ -223,6 +227,7 @@ VOID WINAPI serviceMain(DWORD, LPWSTR*) {
     reportStatus(SERVICE_RUNNING);
     ensureFirewallRules(fs::join(executableDirectory(), L"TailRemote.exe"));
     WinHandle sasEvt{ensureSoftwareSasPolicy() ? createSystemOnlyEvent(kSasEventName) : nullptr};
+    WinHandle privacyEvt{createSystemOnlyEvent(privacy::kEventName)};
 
     HANDLE child = nullptr;
     DWORD childSession = 0xFFFFFFFF;

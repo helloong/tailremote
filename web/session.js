@@ -1,5 +1,5 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, shouldPreferHdr, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
-import { api, getClientId } from './api.js';
+import { api, getClientId, readStorage, removeStorage, writeStorage } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -21,6 +21,8 @@ const ALLOWED_CURSOR_SHAPES = new Set([
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
 ]);
 
+const KEEP_PRIVACY_KEY = 'tailremote.keepPrivacy';
+
 export function initSession({
   video = $('screen'),
   secondary = false,
@@ -35,6 +37,7 @@ export function initSession({
   onDisplayChange,
   onSessionReady,
   onInputOpen,
+  onPrivacyChange,
   getInput,
   getTransfer,
   getOverlay,
@@ -61,6 +64,7 @@ export function initSession({
   let foregroundWatchdog = null;
   let pauseResumeTimer = null;
   let pauseResumeAttempts = 0;
+  let lastPrivacy = null; // Outlives a reconnect, so the notice is not repeated.
   const recordRtcStats = (stats, pc = current?.pc) => {
     const summary = summarizeRtcStats(stats);
     if (summary && (!current || current.pc === pc)) lastRtcStats = summary;
@@ -315,7 +319,12 @@ export function initSession({
         scheduleAutoReconnect(t('conn.lost'));
       };
       channel.onclose = channel.onerror = recoverInput;
-      channel.addEventListener('open', () => { if (current === session) onInputOpen?.(); }, { once: true });
+      channel.addEventListener('open', () => {
+        if (current !== session) return;
+        onInputOpen?.();
+        // A host that restarted or locked itself meanwhile shows its screen again, so ask for the blackout once more.
+        if (!secondary) session.sendRaw(readStorage('localStorage', KEEP_PRIVACY_KEY) ? 'privacy-on' : 'privacy-state');
+      }, { once: true });
       session.stopInputRecovery = () => { channel.onclose = channel.onerror = null; };
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);
@@ -333,6 +342,21 @@ export function initSession({
           if (!msg || current !== session) return;
           if (msg.type === 'host-update-state') {
             ov()?.receiveHostUpdate(msg.update);
+            return;
+          }
+          if (msg.type === 'privacy-screen') {
+            const transfer = getTransfer?.();
+            if (msg.state === 'needs-remote-unlock') transfer?.showToast(t('privacy.requiresUnlock'), 5000);
+            // A toast that offers a download must not be replaced.
+            else if (msg.state !== lastPrivacy && !transfer?.hasActionToast?.()) {
+              if (msg.state === 'on') transfer?.showToast(t('privacy.on'), 5000);
+              if (msg.state === 'partly-visible') transfer?.showToast(t('privacy.partlyVisible'), 8000);
+            }
+            session.privacy = lastPrivacy = msg.state;
+            // Kept across reloads and shared by all tabs, so one tab cannot undo what another one turned off.
+            if (msg.state === 'on' || msg.state === 'partly-visible') writeStorage('localStorage', KEEP_PRIVACY_KEY, '1');
+            else removeStorage('localStorage', KEEP_PRIVACY_KEY);
+            onPrivacyChange?.();
             return;
           }
           if (msg.type === 'sas-result') {
@@ -358,6 +382,8 @@ export function initSession({
           return;
         }
         if (data === 'session-locked') { stopSession(); ov()?.showLocked(); return; }
+        // Another device decides about the blackout from now on.
+        if (data === 'session-replaced') removeStorage('localStorage', KEEP_PRIVACY_KEY);
         if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.lost') : t('conn.directionSwitched'));
       };
       const stream = new MediaStream();

@@ -74,6 +74,7 @@ export function installPanels({
   let streamUpdates = Promise.resolve();
   let disposeModes = () => {};
   let syncDataSaverUi = null;
+  let syncPrivacyUi = null;
   let syncOpenDisplayPanel = null;
   let creatingVirtualDisplay = false;
 
@@ -155,6 +156,7 @@ export function installPanels({
     input.releaseAll();
     disposeModes();
     syncDataSaverUi = null;
+    syncPrivacyUi = null;
     syncOpenDisplayPanel = null;
     content.replaceChildren();
     if (kind) panel.dataset.kind = kind;
@@ -172,6 +174,7 @@ export function installPanels({
     delete panel.dataset.kind;
     disposeModes();
     syncDataSaverUi = null;
+    syncPrivacyUi = null;
     syncOpenDisplayPanel = null;
     disposeStream?.();
     disposeStream = null;
@@ -511,10 +514,11 @@ export function installPanels({
       closePanel,
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
+    syncPrivacyUi = streamPanel.syncPrivacyUi;
     disposeStream = streamPanel.dispose;
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver, refreshPrivacy: () => syncPrivacyUi?.() };
 }
 
 export function initConnectionAuth({ showConnection, getHost, load }) {

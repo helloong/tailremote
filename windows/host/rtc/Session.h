@@ -67,6 +67,7 @@ public:
     std::shared_ptr<StreamStats> stats = std::make_shared<StreamStats>();
     SessionDiag diagnostics() const;
     bool expired() const;
+    bool connected() const { return connected_.load(std::memory_order_acquire); }
     void displayChanged();
     void sendMessage(const std::string& text);
     void sendBinary(const uint8_t* data, size_t len);

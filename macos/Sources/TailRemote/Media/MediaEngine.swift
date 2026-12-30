@@ -145,8 +145,14 @@ final class MediaEngine {
         }
     }
 
+    let privacy = PrivacyScreen()
+
     init(backend: TailRTCBackend = TailRTCBackend(useSystemAudioCapture: true)) {
         self.backend = backend
+        privacy.viewerCount = { [weak self] in self?.sessions.values.filter(\.connected).count ?? 0 }
+        privacy.onChange = { [weak self] state in
+            self?.broadcastBinary(BinaryControlFrame.encodePrivacyScreen(state))
+        }
     }
 
     var supportedCodecs: [String] { backend.supportedCodecs }
@@ -245,6 +251,7 @@ final class MediaEngine {
         session.didCaptureStop = { [weak self] in self?.scheduleCaptureRestart() }
         session.didStart = { [weak self] in self?.lastSessionError = nil }
         session.didFail = { [weak self] error in self?.lastSessionError = error.localizedDescription }
+        session.privacy = privacy
         session.wireCallbacks()
 
         sessions[id] = session
@@ -411,6 +418,9 @@ private final class ActiveSession {
     private static let requestKeyframe = "request-keyframe".data(using: .utf8)!
     private static let pointerDesktop = "pointer-desktop".data(using: .utf8)!
     private static let pointerDisplay = "pointer-display".data(using: .utf8)!
+    private static let privacyOn = "privacy-on".data(using: .utf8)!
+    private static let privacyOff = "privacy-off".data(using: .utf8)!
+    private static let privacyState = "privacy-state".data(using: .utf8)!
 
     let transport: TailRTCSession
     let capture: MediaCapture
@@ -425,8 +435,9 @@ private final class ActiveSession {
     var didCaptureStop: (() -> Void)?
     var didStart: (() -> Void)?
     var didFail: ((Error) -> Void)?
+    weak var privacy: PrivacyScreen?
 
-    private var connected = false
+    private(set) var connected = false
     private var captureStarted = false
     private var closed = false
     private var prepareTask: Task<Void, Error>?
@@ -619,6 +630,12 @@ private final class ActiveSession {
             } else if data == Self.pointerDesktop || data == Self.pointerDisplay {
                 self.pointerSpansDesktop = data == Self.pointerDesktop
                 self.setDisplay(self.displayID)
+            } else if data == Self.privacyOn || data == Self.privacyOff {
+                guard let privacy = self.privacy else { return }
+                self.sendBinary(BinaryControlFrame.encodePrivacyScreen(privacy.set(data == Self.privacyOn)))
+            } else if data == Self.privacyState {
+                guard let privacy = self.privacy else { return }
+                self.sendBinary(BinaryControlFrame.encodePrivacyScreen(privacy.state))
             }
         }
     }

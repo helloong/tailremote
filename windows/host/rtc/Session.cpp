@@ -1,6 +1,7 @@
 #include "Session.h"
 #include "media/MediaClock.h"
 #include "media/TimerResolution.h"
+#include "PrivacyScreen.h"
 #include "Service.h"
 #include "TailHTTP.h"
 #include <objbase.h>
@@ -189,6 +190,12 @@ void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) 
     if (msg == "pointer-desktop" || msg == "pointer-display") {
         self->input_.release();
         self->input_.setDesktopSpace(msg == "pointer-desktop");
+        return;
+    }
+    if ((msg == "privacy-on" || msg == "privacy-off" || msg == "privacy-state") && privacy::supported()) {
+        const auto state = msg == "privacy-state" ? privacy::state() : privacy::set(msg == "privacy-on");
+        const uint8_t frame[2] = {0x18u, static_cast<uint8_t>(state)};
+        self->sendBinary(frame, sizeof(frame));
         return;
     }
     if (msg == "sas") {

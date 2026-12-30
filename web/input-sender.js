@@ -14,8 +14,10 @@ const BIN_CLIPBOARD_FILE = 0x13;
 const BIN_SAS_RESULT = 0x14;
 const BIN_CLIPBOARD_RICH = 0x15;
 const BIN_HOST_UPDATE = 0x16;
+const BIN_PRIVACY_SCREEN = 0x18;
 
 const HOST_UPDATE_STATES = ['idle', 'checking', 'available', 'downloading', 'verifying', 'installing', 'error'];
+const PRIVACY_SCREEN_STATES = ['off', 'on', 'needs-remote-unlock', 'partly-visible'];
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
 
@@ -78,6 +80,10 @@ export function decodeHostMessage(data) {
   if (op === BIN_SAS_RESULT) {
     if (len < 2) return null;
     return { type: 'sas-result', ok: bytes[1] !== 0 };
+  }
+  if (op === BIN_PRIVACY_SCREEN) {
+    const state = PRIVACY_SCREEN_STATES[bytes[1]];
+    return state ? { type: 'privacy-screen', state } : null;
   }
   if (op === BIN_CLIPBOARD_RICH) {
     return { type: 'clipboard-rich' };

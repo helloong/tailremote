@@ -255,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        host.media.privacy.lockBeforeQuit()
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         if !UITestHarness.isEnabled(CommandLine.arguments), let server {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)

@@ -5,6 +5,7 @@
 #include "mdns/DirectMdns.h"
 #include "DisplayModes.h"
 #include "Firewall.h"
+#include "PrivacyScreen.h"
 #include "Service.h"
 #include "SettingsStore.h"
 #include "VirtualDisplay.h"
@@ -574,6 +575,20 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 std::lock_guard lock(mutex);
                 hasSessions = !sessions.empty();
             }
+            bool hasViewers = false;
+            {
+                std::lock_guard lock(mutex);
+                for (const auto& [k, active] : sessions) hasViewers |= active.session->connected();
+            }
+            if (const auto changed = privacy::tick(hasViewers)) {
+                std::vector<std::shared_ptr<Session>> targets;
+                {
+                    std::lock_guard lock(mutex);
+                    for (const auto& [k, active] : sessions) targets.push_back(active.session);
+                }
+                const uint8_t frame[2] = {0x18u, static_cast<uint8_t>(*changed)};
+                for (const auto& s : targets) s->sendBinary(frame, sizeof(frame));
+            }
             if (hasSessions != powerActive) {
                 powerActive = hasSessions;
                 if (powerActive) {
@@ -640,6 +655,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     directMdns.stop();
     updaterMgr.setOnStateChanged(nullptr);
     sessions.clear();
+    privacy::lockBeforeQuit();
     if (state.physicalModes) restoreModes();
     return true;
 }

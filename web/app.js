@@ -579,6 +579,7 @@ function startViewer() {
     onInputOpen: () => {
       if (allDisplays.active) getCurrent().sendRaw('pointer-desktop');
     },
+    onPrivacyChange: () => panels?.refreshPrivacy(),
     getInput: () => input,
     getTransfer: () => transfer,
     getOverlay: () => overlay,

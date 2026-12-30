@@ -108,6 +108,10 @@ enum BinaryControlFrame: Equatable {
         Data([0x15])
     }
 
+    static func encodePrivacyScreen(_ state: PrivacyScreen.State) -> Data {
+        Data([0x18, state.rawValue])
+    }
+
     static func hostUpdateStateCode(for state: String) -> UInt8? {
         switch state {
         case "idle": return 0

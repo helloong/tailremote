@@ -93,6 +93,23 @@ export function renderStreamPanel({
       refreshHud();
     },
   );
+  const privacyRow = segmentedField(content, t('panel.privacyScreen'), [['off', t('panel.off')], ['on', t('panel.on')]], 'off', (v) => {
+    getCurrent()?.sendRaw(v === 'on' ? 'privacy-on' : 'privacy-off');
+    closePanel();
+  });
+  const privacyWarning = el('p', t('privacy.partlyVisible'), 'sub');
+  content.append(privacyWarning);
+  const syncPrivacyUi = () => {
+    const privacy = getCurrent()?.privacy;
+    // Hosts that cannot black out their screen never report a state.
+    privacyRow.hidden = !privacy;
+    privacyWarning.hidden = privacy !== 'partly-visible';
+    const on = privacy === 'on' || privacy === 'partly-visible';
+    const [offButton, onButton] = privacyRow.querySelectorAll('button');
+    offButton.setAttribute('aria-pressed', String(!on));
+    onButton.setAttribute('aria-pressed', String(on));
+  };
+  syncPrivacyUi();
   if (getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';
@@ -263,6 +280,7 @@ export function renderStreamPanel({
 
   return {
     syncDataSaverUi,
+    syncPrivacyUi,
     dispose() {
       stopStats?.();
       stopStats = null;

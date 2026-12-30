@@ -468,7 +468,7 @@ test('inputSender forwards repeated edge-pinned moves while deduplicating interi
   send.cancelPending();
 });
 
-test('inputSender encodes binary text (0x07) and magnify (0x08), and decodeHostMessage parses 0x10..0x16', () => {
+test('inputSender encodes binary text (0x07) and magnify (0x08), and decodeHostMessage parses 0x10..0x18', () => {
   const frames = [];
   const channel = {
     readyState: 'open',
@@ -532,6 +532,10 @@ test('inputSender encodes binary text (0x07) and magnify (0x08), and decodeHostM
   assert.deepEqual(decodeHostMessage(new Uint8Array([0x14, 0])), { type: 'sas-result', ok: false });
   assert.deepEqual(decodeHostMessage(new Uint8Array([0x14, 1])), { type: 'sas-result', ok: true });
   assert.deepEqual(decodeHostMessage(new Uint8Array([0x15])), { type: 'clipboard-rich' });
+  assert.deepEqual(decodeHostMessage(new Uint8Array([0x18, 0])), { type: 'privacy-screen', state: 'off' });
+  assert.deepEqual(decodeHostMessage(new Uint8Array([0x18, 3])), { type: 'privacy-screen', state: 'partly-visible' });
+  assert.equal(decodeHostMessage(new Uint8Array([0x18, 4])), null);
+  assert.equal(decodeHostMessage(new Uint8Array([0x18])), null);
 
   const av = new TextEncoder().encode('2.4.0');
   const er = new TextEncoder().encode('boom');

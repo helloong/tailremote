@@ -114,8 +114,12 @@ const EN_DICT = {
   "panel.statsHud": "Stats HUD",
   "panel.off": "Off",
   "panel.on": "On",
+  "panel.privacyScreen": "Black out host screen",
   "panel.sendCad": "Send Ctrl+Alt+Del",
   "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
+  "privacy.on": "The host's screen is black. If you disconnect while it is on, the host locks itself.",
+  "privacy.requiresUnlock": "Turn on Remote Unlock in TailRemote on the host to black out its screen.",
+  "privacy.partlyVisible": "Part of the host's screen may still be visible.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.swapCtrlCmd": "Swap Ctrl / Cmd",
   "panel.relayFixAction": "Copy AI fix prompt",
@@ -175,6 +179,58 @@ const EN_DICT = {
   "update.reconnectingSub": "Reconnecting automatically once the host restarts.",
   "update.completedToast": "Host updated to v{version}",
   "update.failed": "Host update failed.",
+};
+
+// Text this fork adds. The downloaded locale packs come from upstream and do not have these keys.
+const FORK_DICTS = {
+  "ko": {
+    "panel.privacyScreen": "원격 PC 화면 가리기",
+    "privacy.on": "원격 PC의 화면을 가렸습니다. 켜 둔 채로 연결을 끊으면 PC가 잠깁니다.",
+    "privacy.requiresUnlock": "화면을 가리려면 원격 PC의 TailRemote 앱에서 원격 잠금 해제를 켜세요.",
+    "privacy.partlyVisible": "원격 PC 화면의 일부가 아직 보일 수 있습니다.",
+  },
+  "ja": {
+    "panel.privacyScreen": "ホストの画面を暗転",
+    "privacy.on": "ホストの画面を暗転しました。オンのまま切断すると、ホストはロックされます。",
+    "privacy.requiresUnlock": "画面を暗転するには、ホストの TailRemote でリモートロック解除を有効にしてください。",
+    "privacy.partlyVisible": "ホストの画面の一部がまだ見えている可能性があります。",
+  },
+  "zh-Hans": {
+    "panel.privacyScreen": "主机黑屏",
+    "privacy.on": "主机屏幕已变黑。如果在开启时断开连接，主机会自动锁定。",
+    "privacy.requiresUnlock": "要让主机黑屏，请在主机的 TailRemote 中开启远程解锁。",
+    "privacy.partlyVisible": "主机屏幕的一部分可能仍然可见。",
+  },
+  "zh-Hant": {
+    "panel.privacyScreen": "主機黑屏",
+    "privacy.on": "主機螢幕已變黑。如果在開啟時中斷連線，主機會自動鎖定。",
+    "privacy.requiresUnlock": "要讓主機黑屏，請在主機的 TailRemote 中開啟遠端解鎖。",
+    "privacy.partlyVisible": "主機螢幕的一部分可能仍然可見。",
+  },
+  "de": {
+    "panel.privacyScreen": "Host-Bildschirm abdunkeln",
+    "privacy.on": "Der Bildschirm des Hosts ist schwarz. Wenn du dabei die Verbindung trennst, sperrt sich der Host.",
+    "privacy.requiresUnlock": "Aktiviere „Fernentsperrung“ in TailRemote auf dem Host, um den Bildschirm abzudunkeln.",
+    "privacy.partlyVisible": "Ein Teil des Host-Bildschirms ist möglicherweise noch sichtbar.",
+  },
+  "es": {
+    "panel.privacyScreen": "Oscurecer la pantalla del host",
+    "privacy.on": "La pantalla del host está en negro. Si te desconectas mientras está activado, el host se bloquea.",
+    "privacy.requiresUnlock": "Activa el desbloqueo remoto en TailRemote en el host para oscurecer su pantalla.",
+    "privacy.partlyVisible": "Es posible que parte de la pantalla del host siga visible.",
+  },
+  "fr": {
+    "panel.privacyScreen": "Masquer l’écran de l’hôte",
+    "privacy.on": "L’écran de l’hôte est noir. Si vous vous déconnectez pendant ce temps, l’hôte se verrouille.",
+    "privacy.requiresUnlock": "Activez le déverrouillage à distance dans TailRemote sur l’hôte pour masquer son écran.",
+    "privacy.partlyVisible": "Une partie de l’écran de l’hôte est peut-être encore visible.",
+  },
+  "pt": {
+    "panel.privacyScreen": "Escurecer a tela do host",
+    "privacy.on": "A tela do host está preta. Se você se desconectar com isso ativado, o host será bloqueado.",
+    "privacy.requiresUnlock": "Ative o Desbloqueio Remoto no TailRemote do host para escurecer a tela.",
+    "privacy.partlyVisible": "Parte da tela do host ainda pode estar visível.",
+  },
 };
 
 const packs = Object.create(null);
@@ -314,7 +370,7 @@ if (currentLang !== 'en') {
 
 export function t(key, vars) {
   const table = packs[currentLang];
-  let text = (table && table[key]) ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
+  let text = (table && table[key]) ?? FORK_DICTS[currentLang]?.[key] ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replaceAll('{' + k + '}', String(v));
