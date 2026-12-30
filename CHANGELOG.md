@@ -8,11 +8,12 @@ Each release section is the single source of truth for GitHub Release notes (ext
 ### Highlights
 - **All monitors at once**: The display switcher and the display panel add a `1+2` choice on multi-monitor hosts that shows every monitor in one view, arranged as on the host, with pointer, touch, pen and keyboard input working across all of them. Works with macOS, Windows, and Linux hosts on native Wayland capture (Hyprland, Sway). GNOME and KDE hosts keep showing one monitor at a time, because their portal ties pointer input to a single screen.
 - **Connection password**: Set an optional password on the host and every viewer has to enter it before it sees or controls anything, over Tailscale and over LAN / VPN (where it comes after the access code). Set it under **Connection password** in the macOS and Windows app window, or with `tailremote password` on Linux.
+- **Send files button**: The viewer toolbar has a **File transfers** button that opens the file picker and sends the chosen files to the host's Downloads folder, so phones and tablets no longer depend on drag-and-drop or paste.
 
 ### Details
 - The password is stored only as a salted PBKDF2-HMAC-SHA256 record (600,000 rounds) in `access.key`, next to `settings.json`. Five wrong tries from one address within a minute are refused until the minute is over.
 - Setting or changing the password disconnects every viewer. A browser stays signed in until it closes, the host restarts, or it has been disconnected for 10 minutes.
-- Both features need a host built from this version. The web viewer is served by the host, so viewing devices need no update.
+- These features need a host built from this version. The web viewer is served by the host, so viewing devices need no update.
 
 ## v2.5.1 (2026-12-27)
 

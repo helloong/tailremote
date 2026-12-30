@@ -27,7 +27,7 @@ if __package__:
     from .e2e.smoke.web_auth_checks import AuthSmokeHTTPHandler, run_auth_checks
     from .e2e.smoke.cdp import CDPClient
     from .e2e.smoke.web_ime_checks import run_ime_checks
-    from .e2e.smoke.web_checks import run_direct_touch_pan_and_drag_check, run_display_panel_scroll_check, run_folder_drop_error_check, run_touch_cursor_pulse_check
+    from .e2e.smoke.web_checks import run_direct_touch_pan_and_drag_check, run_display_panel_scroll_check, run_folder_drop_error_check, run_send_files_check, run_touch_cursor_pulse_check
     from .e2e.smoke.web_desktop_checks import run_desktop_and_orientation_checks
     from .e2e.smoke.web_session_checks import run_data_saver_offer_check, run_missing_webrtc_check, run_unavailable_storage_check
     from .e2e.smoke.web_trackpad_checks import run_trackpad_bottom_check
@@ -36,7 +36,7 @@ else:
     from e2e.smoke.web_auth_checks import AuthSmokeHTTPHandler, run_auth_checks
     from e2e.smoke.cdp import CDPClient
     from e2e.smoke.web_ime_checks import run_ime_checks
-    from e2e.smoke.web_checks import run_direct_touch_pan_and_drag_check, run_display_panel_scroll_check, run_folder_drop_error_check, run_touch_cursor_pulse_check
+    from e2e.smoke.web_checks import run_direct_touch_pan_and_drag_check, run_display_panel_scroll_check, run_folder_drop_error_check, run_send_files_check, run_touch_cursor_pulse_check
     from e2e.smoke.web_desktop_checks import run_desktop_and_orientation_checks
     from e2e.smoke.web_session_checks import run_data_saver_offer_check, run_missing_webrtc_check, run_unavailable_storage_check
     from e2e.smoke.web_trackpad_checks import run_trackpad_bottom_check
@@ -297,7 +297,12 @@ def main() -> int:
                   document.getElementById('qualityButton').click();
                   const qualBlocked = !panel.open;
                   document.getElementById('sound').click();
-                  return { closedOnReload, dispBlocked, qualBlocked };
+                  const picker = document.getElementById('filePicker');
+                  let filesBlocked = true;
+                  picker.click = () => { filesBlocked = false; };
+                  document.getElementById('sendFiles').click();
+                  delete picker.click;
+                  return { closedOnReload, dispBlocked, qualBlocked, filesBlocked };
                 })()""",
                 session_id,
             )
@@ -697,11 +702,12 @@ def main() -> int:
             # 7) Real-browser rVFC + srcObject rebind recovery check
             run_presentation_watchdog_check(cdp, session_id)
 
-            # 8-13) Display scroll, touch cursor pulse, direct touch pan/drag, folder-drop, orientation, desktop 1:1 scaling
+            # 8-13) Display scroll, touch cursor pulse, direct touch pan/drag, folder-drop, send files, orientation, desktop 1:1 scaling
             run_display_panel_scroll_check(cdp, session_id, status_state, wait_until)
             run_touch_cursor_pulse_check(cdp, f"http://127.0.0.1:{port}", status_state, wait_until)
             run_direct_touch_pan_and_drag_check(cdp, f"http://127.0.0.1:{port}", status_state, wait_until)
             run_folder_drop_error_check(cdp, f"http://127.0.0.1:{port}", status_state, wait_until)
+            run_send_files_check(cdp, f"http://127.0.0.1:{port}", status_state, wait_until)
             run_desktop_and_orientation_checks(cdp, f"http://127.0.0.1:{port}", status_state, mode_requests, wait_until, win_modes)
             run_trackpad_bottom_check(cdp, f"http://127.0.0.1:{port}", status_state, wait_until)
 

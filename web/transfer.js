@@ -638,6 +638,21 @@ export function installTransfer({ stage, zoom, getCurrent, locate, getHostName, 
     }
   });
 
+  const sendFiles = $('sendFiles');
+  const filePicker = $('filePicker');
+  sendFiles.onclick = () => {
+    if (!getCurrent()) return;
+    filePicker.click();
+    restoreStageFocus?.(sendFiles);
+  };
+  // No session check here: a phone can drop the session while its picker covers the page, and uploads do not need one.
+  filePicker.onchange = async () => {
+    const files = Array.from(filePicker.files);
+    filePicker.value = '';
+    const { items, topLevelNames } = await collectDroppedItems([], files);
+    enqueueDropJob(items, topLevelNames, 'downloads');
+  };
+
   return {
     showToast: (text, opts) =>
       showTransferToast(text, typeof opts === 'number' ? { autoHideMs: opts } : (opts || {})),

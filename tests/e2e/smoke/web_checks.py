@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
-from .web_harness import open_cdp_target
+from .web_harness import close_cdp_target, open_cdp_target
 
 
 def run_display_panel_scroll_check(
@@ -645,6 +647,93 @@ def _desktop_status(display_id: str) -> dict[str, Any]:
         }],
         "language": "en", "update": None,
     }
+
+
+def run_send_files_check(
+    cdp: Any,
+    base_url: str,
+    status_state: dict[str, Any],
+    wait_until: Any,
+) -> None:
+    """Verify the toolbar button opens a multi-file picker and uploads the chosen files to Downloads."""
+    prev_status = dict(status_state)
+    status_state.clear()
+    status_state.update(_desktop_status("send-1"))
+    choosers: list[dict[str, Any]] = []
+    cdp.on_event(lambda method, params: choosers.append(params) if method == "Page.fileChooserOpened" else None)
+    target_id, sid = open_cdp_target(cdp)
+    try:
+        cdp.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            {
+                "source": """(() => {
+                  window.__sendUploads = [];
+                  RTCPeerConnection.prototype.createOffer = () => {
+                    window.__sendSessionReady = true;
+                    return new Promise(() => {});
+                  };
+                  const { open, setRequestHeader, send } = XMLHttpRequest.prototype;
+                  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+                    this.__upload = { url: String(url), headers: {} };
+                    return open.call(this, method, url, ...rest);
+                  };
+                  XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+                    this.__upload.headers[name] = value;
+                    return setRequestHeader.call(this, name, value);
+                  };
+                  XMLHttpRequest.prototype.send = function (body) {
+                    if (this.__upload.url === '/api/files/upload') {
+                      window.__sendUploads.push({
+                        name: decodeURIComponent(this.__upload.headers['X-Filename']),
+                        destination: this.__upload.headers['X-Destination'],
+                        size: body.size,
+                      });
+                    }
+                    return send.call(this, body);
+                  };
+                })()""",
+            },
+            session_id=sid,
+        )
+        cdp.call("Page.setInterceptFileChooserDialog", {"enabled": True}, session_id=sid)
+        cdp.call("Page.navigate", {"url": f"{base_url}/display/send-1"}, session_id=sid)
+        wait_until(
+            lambda: cdp.evaluate("window.__sendSessionReady === true", sid),
+            "Timed out loading send-1 for the send-files check",
+        )
+        cdp.evaluate("document.getElementById('sendFiles').click()", sid, user_gesture=True)
+        wait_until(lambda: choosers, "Send files button did not open a file chooser", timeout=5.0)
+        if choosers[0].get("mode") != "selectMultiple":
+            raise RuntimeError(f"Send files picker must allow several files: {choosers[0]!r}")
+
+        with tempfile.TemporaryDirectory(prefix="tailremote-send-") as td:
+            expected = []
+            for name, data in (("hello.txt", b"hello"), ("사진 1.png", b"png-bytes")):
+                (Path(td) / name).write_bytes(data)
+                expected.append({"name": name, "destination": "downloads", "size": len(data)})
+            cdp.call(
+                "DOM.setFileInputFiles",
+                {
+                    "files": [str(Path(td) / item["name"]) for item in expected],
+                    "backendNodeId": choosers[0]["backendNodeId"],
+                },
+                session_id=sid,
+            )
+            wait_until(
+                lambda: "Saved to Downloads" in (cdp.evaluate("document.getElementById('transferToastText').textContent", sid) or ""),
+                "Timed out waiting for the send-files success toast",
+                timeout=5.0,
+            )
+        state = cdp.evaluate(
+            "({ uploads: window.__sendUploads, left: document.getElementById('filePicker').files.length })", sid
+        )
+        # An emptied picker lets the same file be chosen again.
+        if sorted(state["uploads"], key=lambda u: u["name"]) != expected or state["left"] != 0:
+            raise RuntimeError(f"Send files upload check failed: {state!r}")
+    finally:
+        status_state.clear()
+        status_state.update(prev_status)
+        close_cdp_target(cdp, target_id, sid)
 
 
 def run_folder_drop_error_check(

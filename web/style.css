@@ -1826,6 +1826,9 @@ body:not(.touch-mode) .touch-only {
   #toolbar #qualityButton .btnLabel {
     display: inline;
     font-size: 12px;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   #toolbar #qualityButton .icon {
     display: none;
